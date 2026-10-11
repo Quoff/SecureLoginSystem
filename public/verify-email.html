@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Verify Email - Secure Library</title>
+
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+
+<body>
+
+<div class="auth-container">
+
+    <div class="auth-card">
+
+        <div class="logo">
+
+            <div class="logo-icon">
+                SL
+            </div>
+
+            <h1>
+                Verify Your Email
+            </h1>
+
+        </div>
+
+        <p class="subtitle">
+            Enter the verification code sent
+            to your email address.
+        </p>
+
+
+        <form id="emailVerificationForm">
+
+            <div class="form-group">
+
+                <label for="emailVerificationCode">
+                    Verification Code
+                </label>
+
+                <input
+                    type="text"
+                    id="emailVerificationCode"
+                    maxlength="6"
+                    placeholder="000000"
+                    required
+                >
+
+            </div>
+
+
+            <div class="timer">
+
+                Code expires in:
+                <strong id="emailVerificationTimer">
+                    600
+                </strong>
+                seconds
+
+            </div>
+
+
+            <button
+                type="submit"
+                class="primary-btn"
+            >
+                Verify Email
+            </button>
+
+        </form>
+
+
+        <p
+            id="emailVerificationMessage"
+            class="message"
+        ></p>
+
+
+        <div class="auth-footer">
+
+            <button
+                id="resendVerificationBtn"
+                class="secondary-btn"
+                type="button"
+            >
+                Resend Code
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script src="js/app.js"></script>
+
+</body>
+
+</html>
