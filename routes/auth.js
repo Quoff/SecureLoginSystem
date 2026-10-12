@@ -87,10 +87,16 @@ const passwordHash = await hashPassword(password);
         );
 
         // Send code to real email
-        await sendVerificationEmail(
+        const registrationEmailSent = await sendVerificationEmail(
             user.email,
             verificationCode
         );
+
+        if (!registrationEmailSent) {
+            return res.status(503).json({
+                message: 'Unable to send the verification email right now. Please try again in a moment.'
+            });
+        }
 
         res.status(201).json({
             message:
@@ -185,10 +191,16 @@ router.post('/login', async (req, res) => {
             );
 
             // Send verification code
-            await sendVerificationEmail(
+            const verificationEmailSent = await sendVerificationEmail(
                 user.email,
                 verificationCode
             );
+
+            if (!verificationEmailSent) {
+                return res.status(503).json({
+                    message: 'Unable to send the verification email right now. Please try again in a moment.'
+                });
+            }
 
             return res.json({
                 message: 'A verification code has been sent to your email.',
@@ -226,10 +238,16 @@ router.post('/login', async (req, res) => {
         );
 
         // Send login OTP
-        await sendOtpEmail(
+        const otpEmailSent = await sendOtpEmail(
             user.email,
             otp
         );
+
+        if (!otpEmailSent) {
+            return res.status(503).json({
+                message: 'Unable to send the verification code right now. Please try again in a moment.'
+            });
+        }
 
         return res.json({
             message: 'A verification code has been sent to your email.',
@@ -433,10 +451,16 @@ router.post('/resend-email-verification', async (req, res) => {
             ]
         );
 
-        await sendVerificationEmail(
+        const resendEmailSent = await sendVerificationEmail(
             user.email,
             verificationCode
         );
+
+        if (!resendEmailSent) {
+            return res.status(503).json({
+                message: 'Unable to send the verification email right now. Please try again in a moment.'
+            });
+        }
 
         res.json({
             message:
