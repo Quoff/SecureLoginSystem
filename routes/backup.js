@@ -55,7 +55,7 @@ router.post('/local', requireRole('admin'), async (req, res) => {
                 process.env.DB_HOST,
 
                 '-p',
-                process.env.DB_PORT,
+                process.env.DB_PORT || '5432',
 
                 '-d',
                 process.env.DB_NAME,
