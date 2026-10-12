@@ -52,9 +52,8 @@ router.post('/register', async (req, res) => {
             });
         }
 
-        // Hash password using Argon2 + pepper
-        const passwordHash =
-            await hashPassword(password);
+// Hash password using Argon2 and PASSWORD_PEPPER
+const passwordHash = await hashPassword(password);
 
         // Create unverified user
         const userResult = await pool.query(
@@ -111,6 +110,9 @@ router.post('/register', async (req, res) => {
         });
     }
 });
+
+
+
 
 router.post('/login', async (req, res) => {
     try {
