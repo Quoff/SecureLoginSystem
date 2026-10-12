@@ -95,8 +95,14 @@ if (registerForm) {
                     data.user_id
                 );
 
-                message.textContent =
-                    'Verification code sent to your email.';
+                if (data.debug_code) {
+                    sessionStorage.setItem('debug_code', data.debug_code);
+                    message.textContent =
+                        'Development mode: use code ' + data.debug_code + ' on the verification page.';
+                } else {
+                    message.textContent =
+                        'Verification code sent to your email.';
+                }
 
                 message.style.color =
                     '#53633d';
@@ -166,6 +172,10 @@ if (loginForm) {
     data.user_id
 );
 
+if (data.debug_code) {
+    sessionStorage.setItem('debug_code', data.debug_code);
+}
+
 if (data.verification_required) {
 
     // Registration email verification
@@ -174,8 +184,13 @@ if (data.verification_required) {
         data.user_id
     );
 
-    message.textContent =
-        'A verification code has been sent to your email.';
+    if (data.debug_code) {
+        message.textContent =
+            'Development mode: use code ' + data.debug_code + ' on the verification page.';
+    } else {
+        message.textContent =
+            'A verification code has been sent to your email.';
+    }
 
     message.style.color =
         '#53633d';
@@ -187,8 +202,13 @@ if (data.verification_required) {
 } else {
 
     // Login 2FA
-    message.textContent =
-        'A verification code has been sent to your email.';
+    if (data.debug_code) {
+        message.textContent =
+            'Development mode: use code ' + data.debug_code + ' to complete login.';
+    } else {
+        message.textContent =
+            'A verification code has been sent to your email.';
+    }
 
     message.style.color =
         '#53633d';
@@ -214,6 +234,14 @@ if (data.verification_required) {
 const otpForm = document.getElementById('otpForm');
 
 if (otpForm) {
+
+    const debugCode = sessionStorage.getItem('debug_code');
+    const otpMessage = document.getElementById('otpMessage');
+
+    if (debugCode && otpMessage) {
+        otpMessage.textContent = 'Development mode code: ' + debugCode;
+        otpMessage.style.color = '#53633d';
+    }
 
     let seconds = 60;
 
@@ -639,6 +667,18 @@ if (emailVerificationForm) {
         document.getElementById(
             'emailVerificationMessage'
         );
+
+    const debugCode =
+        sessionStorage.getItem(
+            'debug_code'
+        );
+
+    if (debugCode) {
+        message.textContent =
+            'Development mode code: ' + debugCode;
+        message.style.color =
+            '#53633d';
+    }
 
     const userId =
         sessionStorage.getItem(

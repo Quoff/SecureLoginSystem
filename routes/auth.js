@@ -10,6 +10,17 @@ const {
 
 const router = express.Router();
 
+const shouldUseDebugOtp = () => {
+    return process.env.ALLOW_DEBUG_OTP === 'true' || process.env.NODE_ENV !== 'production';
+};
+
+const buildDebugOtpResponse = (message, code, extra = {}) => ({
+    ...extra,
+    message,
+    debug_code: code,
+    dev_mode: true
+});
+
 router.post('/register', async (req, res) => {
     try {
 
@@ -93,6 +104,14 @@ const passwordHash = await hashPassword(password);
         );
 
         if (!registrationEmailSent) {
+            if (shouldUseDebugOtp()) {
+                return res.status(200).json(buildDebugOtpResponse(
+                    'Development mode: use this code to verify your email.',
+                    verificationCode,
+                    { user_id: user.user_id, verification_required: true }
+                ));
+            }
+
             return res.status(503).json({
                 message: 'Unable to send the verification email right now. Please try again in a moment.'
             });
@@ -197,6 +216,14 @@ router.post('/login', async (req, res) => {
             );
 
             if (!verificationEmailSent) {
+                if (shouldUseDebugOtp()) {
+                    return res.status(200).json(buildDebugOtpResponse(
+                        'Development mode: use this code to verify your email.',
+                        verificationCode,
+                        { verification_required: true, user_id: user.user_id }
+                    ));
+                }
+
                 return res.status(503).json({
                     message: 'Unable to send the verification email right now. Please try again in a moment.'
                 });
@@ -244,6 +271,14 @@ router.post('/login', async (req, res) => {
         );
 
         if (!otpEmailSent) {
+            if (shouldUseDebugOtp()) {
+                return res.status(200).json(buildDebugOtpResponse(
+                    'Development mode: use this code to complete login.',
+                    otp,
+                    { verification_required: false, user_id: user.user_id }
+                ));
+            }
+
             return res.status(503).json({
                 message: 'Unable to send the verification code right now. Please try again in a moment.'
             });
@@ -457,6 +492,14 @@ router.post('/resend-email-verification', async (req, res) => {
         );
 
         if (!resendEmailSent) {
+            if (shouldUseDebugOtp()) {
+                return res.status(200).json(buildDebugOtpResponse(
+                    'Development mode: use this code to verify your email.',
+                    verificationCode,
+                    { message: 'If the account needs verification, a new code has been sent.' }
+                ));
+            }
+
             return res.status(503).json({
                 message: 'Unable to send the verification email right now. Please try again in a moment.'
             });
