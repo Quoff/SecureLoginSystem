@@ -11,7 +11,7 @@ const {
 const router = express.Router();
 
 const shouldUseDebugOtp = () => {
-    return process.env.ALLOW_DEBUG_OTP === 'true' || process.env.NODE_ENV !== 'production';
+    return process.env.NODE_ENV === 'development';
 };
 
 const buildDebugOtpResponse = (message, code, extra = {}) => ({
