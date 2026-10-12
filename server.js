@@ -21,12 +21,12 @@ app.use(
         resave: false,
         saveUninitialized: false,
 
-        cookie: {
-            httpOnly: true,
-            secure: false,
-            sameSite: 'lax',
-            maxAge: 60 * 60 * 1000
-        }
+       cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 60 * 60 * 1000
+}
     })
 );
 
