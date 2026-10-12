@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Secure Library - Books</title>
+    <title>Dymonite Library - Books</title>
 
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -16,14 +16,18 @@
     <aside class="sidebar">
 
         <div class="sidebar-logo">
-            <div class="logo-icon">SL</div>
-            <span>Secure Library</span>
+            <div class="logo-icon">DL</div>
+            <div class="brand-copy">
+                <span>Dymonite Library</span>
+                <small>Repository of In-Depth Knowledge</small>
+            </div>
         </div>
 
         <nav>
             <a href="dashboard.html">Dashboard</a>
             <a href="books.html" class="active">Books</a>
             <a href="borrowed.html">Borrowed Books</a>
+            <a href="admin-users.html" id="adminUsersLink" class="hidden">Manage Users</a>
         </nav>
 
         <button id="logoutBtn" class="logout-btn">
@@ -36,110 +40,42 @@
     <main class="dashboard-main">
 
         <header class="dashboard-header">
-
             <div>
                 <h1>Library Books</h1>
-                <p>Browse books available in the library.</p>
+                <p>Browse the live catalog and check copy availability.</p>
             </div>
-
         </header>
 
+        <p id="bookMessage" class="page-message" role="status" aria-live="polite"></p>
 
-        <p id="bookMessage" class="page-message"></p>
-
+        <section id="bookAdminPanel" class="content-card hidden">
+            <div class="section-header">
+                <h2>Catalog Management</h2>
+            </div>
+            <form id="bookForm" class="inventory-form">
+                <input type="hidden" name="book_id">
+                <label>Title<input name="title" required maxlength="200"></label>
+                <label>Author<input name="author" required maxlength="160"></label>
+                <label>Publisher<input name="publisher" maxlength="160"></label>
+                <label>Publication year<input name="year_published" type="number" min="0" step="1"></label>
+                <label>ISBN<input name="isbn" maxlength="32"></label>
+                <label>Category<select name="category_id" required></select></label>
+                <label>Total copies<input name="quantity" type="number" min="0" step="1" required></label>
+                <div class="inventory-form-actions">
+                    <button id="bookSubmitBtn" class="primary-btn" type="submit">Add book</button>
+                    <button id="cancelBookEdit" class="secondary-btn hidden" type="button">Cancel edit</button>
+                </div>
+            </form>
+        </section>
 
         <section class="content-card">
-
             <div class="section-header">
-                <h2>Available Books</h2>
-
-                <input
-                    type="text"
-                    id="bookSearch"
-                    class="search-input"
-                    placeholder="Search books..."
-                >
+                <h2>Catalog</h2>
+                <input type="search" id="bookSearch" class="search-input" placeholder="Search title, author, ISBN..." aria-label="Search books">
             </div>
-
-
-            <div class="book-grid">
-
-                <!-- Book 1 -->
-                <div class="book-card">
-
-                    <div class="book-cover">
-                        CS
-                    </div>
-
-                    <h3>Introduction to Computer Science</h3>
-
-                    <p>John Smith</p>
-
-                    <span class="book-status">
-                        Available
-                    </span>
-
-                    <button
-                        class="secondary-btn borrow-btn"
-                        data-book-id="1"
-                    >
-                        Borrow Book
-                    </button>
-
-                </div>
-
-
-                <!-- Book 2 -->
-                <div class="book-card">
-
-                    <div class="book-cover">
-                        DB
-                    </div>
-
-                    <h3>Database Management Systems</h3>
-
-                    <p>Jane Brown</p>
-
-                    <span class="book-status">
-                        Available
-                    </span>
-
-                    <button
-                        class="secondary-btn borrow-btn"
-                        data-book-id="2"
-                    >
-                        Borrow Book
-                    </button>
-
-                </div>
-
-
-                <!-- Book 3 -->
-                <div class="book-card">
-
-                    <div class="book-cover">
-                        NW
-                    </div>
-
-                    <h3>Computer Networks</h3>
-
-                    <p>Michael Green</p>
-
-                    <span class="book-status">
-                        Available
-                    </span>
-
-                    <button
-                        class="secondary-btn borrow-btn"
-                        data-book-id="3"
-                    >
-                        Borrow Book
-                    </button>
-
-                </div>
-
+            <div id="bookGrid" class="book-grid" aria-live="polite">
+                <p>Loading books...</p>
             </div>
-
         </section>
 
     </main>
@@ -147,6 +83,7 @@
 </div>
 
 <script src="js/app.js"></script>
+<script src="js/books.js"></script>
 
 </body>
 </html>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Secure Library - Dashboard</title>
+    <title>Dymonite Library - Dashboard</title>
 
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -16,8 +16,11 @@
     <aside class="sidebar">
 
         <div class="sidebar-logo">
-            <div class="logo-icon">SL</div>
-            <span>Secure Library</span>
+            <div class="logo-icon">DL</div>
+            <div class="brand-copy">
+                <span>Dymonite Library</span>
+                <small>Repository of In-Depth Knowledge</small>
+            </div>
         </div>
 
         <nav id="mainNavigation">
@@ -92,19 +95,19 @@
 
             <div class="stat-card">
                 <h3>Books Available</h3>
-                <strong>120</strong>
+                <strong id="booksAvailableCount">—</strong>
                 <p>Currently in library</p>
             </div>
 
             <div class="stat-card">
                 <h3>Borrowed Books</h3>
-                <strong>4</strong>
+                <strong id="borrowedBooksCount">—</strong>
                 <p>Currently borrowed</p>
             </div>
 
             <div class="stat-card">
                 <h3>Due Soon</h3>
-                <strong>1</strong>
+                <strong id="dueSoonCount">—</strong>
                 <p>Needs attention</p>
             </div>
 
@@ -164,45 +167,6 @@
 
         </section>
 
-
-        <section class="content-card">
-
-            <div class="section-header">
-                <h2>Recent Activity</h2>
-                <a href="#">View All</a>
-            </div>
-
-            <div class="activity-item">
-
-                <div class="activity-icon">
-                    B
-                </div>
-
-                <div>
-                    <strong>Book borrowed</strong>
-                    <p>Introduction to Computer Science</p>
-                </div>
-
-                <span>Today</span>
-
-            </div>
-
-            <div class="activity-item">
-
-                <div class="activity-icon">
-                    R
-                </div>
-
-                <div>
-                    <strong>Book returned</strong>
-                    <p>Database Management Systems</p>
-                </div>
-
-                <span>Yesterday</span>
-
-            </div>
-
-        </section>
 
     </main>
 

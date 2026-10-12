@@ -15,7 +15,14 @@ const pool = new Pool({
         rejectUnauthorized: false
     },
 
-    connectionTimeoutMillis: 10000
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000
+});
+
+pool.on('error', error => {
+    console.error('IDLE DATABASE CONNECTION ERROR:', error.message);
 });
 
 module.exports = pool;

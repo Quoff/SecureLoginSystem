@@ -1,3 +1,13 @@
+window.escapeHTML = function (value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[character]);
+};
+
 // ============================
 // REGISTER PAGE
 // ============================
@@ -322,6 +332,19 @@ if (userName) {
             document.getElementById('userAvatar').textContent =
                 user.full_name.charAt(0).toUpperCase();
 
+            const statsResponse = await fetch('/dashboard/', {
+                credentials: 'include'
+            });
+            if (statsResponse.ok) {
+                const statsData = await statsResponse.json();
+                document.getElementById('booksAvailableCount').textContent =
+                    statsData.stats.books_available;
+                document.getElementById('borrowedBooksCount').textContent =
+                    statsData.stats.active_borrowings;
+                document.getElementById('dueSoonCount').textContent =
+                    statsData.stats.due_soon;
+            }
+
             // Role description
             const roleDescription =
                 document.getElementById('roleDescription');
@@ -423,7 +446,19 @@ if (borrowedBooksContainer) {
 
         try {
 
-            const response = await fetch('/borrowings/my', {
+            const sessionResponse = await fetch('/auth/me', {
+                credentials: 'include'
+            });
+            const sessionData = await sessionResponse.json();
+            if (!sessionResponse.ok) {
+                window.location.href = 'index.html';
+                return;
+            }
+            const isStaff = sessionData.user.role !== 'student';
+            document.getElementById('borrowedSubtitle').textContent = isStaff
+                ? 'Review and manage library borrowing records.'
+                : 'View and return your borrowed books.';
+            const response = await fetch(isStaff ? '/borrowings/all' : '/borrowings/my', {
                 method: 'GET',
                 credentials: 'include'
             });
@@ -457,11 +492,13 @@ if (borrowedBooksContainer) {
                     <div class="borrowing-item">
 
                         <div>
-                            <h3>${item.title}</h3>
+                            <h3>${window.escapeHTML(item.title)}</h3>
 
                             <p>
-                                Author: ${item.author}
+                                Author: ${window.escapeHTML(item.author)}
                             </p>
+
+                            ${isStaff ? `<p>Borrower: ${window.escapeHTML(item.full_name)} (${window.escapeHTML(item.email)})</p>` : ''}
 
                             <p>
                                 Borrowed: ${borrowedDate}
@@ -472,7 +509,7 @@ if (borrowedBooksContainer) {
                             </p>
 
                             <strong>
-                                Status: ${item.status}
+                                Status: ${window.escapeHTML(item.status)}
                             </strong>
                         </div>
 

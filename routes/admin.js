@@ -78,12 +78,22 @@ router.put('/users/:user_id/role', requireRole('admin'), async (req, res) => {
 
         // Update role
         const updateResult = await pool.query(
-            `UPDATE users
-             SET role = $1
-             WHERE user_id = $2
-             RETURNING user_id, full_name, email, role`,
+            `WITH updated_user AS (
+                UPDATE users
+                SET role = $1
+                WHERE user_id = $2
+                RETURNING user_id, full_name, email, role
+             ), revoked_sessions AS (
+                DELETE FROM public.user_sessions
+                WHERE sess->>'user_id' = $2::text
+             )
+             SELECT * FROM updated_user`,
             [role, targetUserId]
         );
+
+        if (updateResult.rows.length === 0) {
+            return res.status(404).json({ message: 'User not found' });
+        }
 
         res.json({
             message: 'User role updated successfully',

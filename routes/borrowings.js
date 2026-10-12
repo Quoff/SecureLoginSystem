@@ -4,14 +4,26 @@ const { requireRole } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+function isConnectionFailure(error) {
+    const connectionCodes = ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE'];
+
+    return Boolean(error && (
+        (typeof error.code === 'string' &&
+            (error.code.startsWith('08') || connectionCodes.includes(error.code))) ||
+        /connection terminated|socket hang up/i.test(error.message || '')
+    ));
+}
+
 
 // ==============================
 // BORROW A BOOK
 // ==============================
 router.post('/', requireRole('student'), async (req, res) => {
-    const client = await pool.connect();
+    let client;
+    let discardClient = false;
 
     try {
+        client = await pool.connect();
         const { book_id } = req.body;
         const user_id = req.session.user_id;
 
@@ -96,7 +108,16 @@ router.post('/', requireRole('student'), async (req, res) => {
 
     } catch (error) {
 
-        await client.query('ROLLBACK');
+        discardClient = isConnectionFailure(error);
+
+        if (client && !discardClient) {
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                console.error('BORROW ROLLBACK ERROR:', rollbackError.message);
+                discardClient = true;
+            }
+        }
 
         console.error('BORROW BOOK ERROR:', error);
 
@@ -105,17 +126,19 @@ router.post('/', requireRole('student'), async (req, res) => {
         });
 
     } finally {
-        client.release();
+        client?.release(discardClient ? new Error('Discarding unusable PostgreSQL connection') : undefined);
     }
 });
 
 // ==============================
 // RETURN A BOOK
 // ==============================
-router.put('/:borrowing_id/return', requireRole('student', 'librarian'), async (req, res) => {
-    const client = await pool.connect();
+router.put('/:borrowing_id/return', requireRole('student', 'librarian', 'admin'), async (req, res) => {
+    let client;
+    let discardClient = false;
 
     try {
+        client = await pool.connect();
         const borrowingId = Number(req.params.borrowing_id);
         const userId = req.session.user_id;
         const userRole = req.session.role;
@@ -165,7 +188,7 @@ router.put('/:borrowing_id/return', requireRole('student', 'librarian'), async (
         }
 
         // Students can return only their own books.
-        // Librarians can return books for users.
+        // Library staff can return books for users.
         if (
             userRole === 'student' &&
             borrowing.user_id !== userId
@@ -204,7 +227,16 @@ router.put('/:borrowing_id/return', requireRole('student', 'librarian'), async (
 
     } catch (error) {
 
-        await client.query('ROLLBACK');
+        discardClient = isConnectionFailure(error);
+
+        if (client && !discardClient) {
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                console.error('RETURN ROLLBACK ERROR:', rollbackError.message);
+                discardClient = true;
+            }
+        }
 
         console.error('RETURN BOOK ERROR:', error);
 
@@ -213,10 +245,29 @@ router.put('/:borrowing_id/return', requireRole('student', 'librarian'), async (
         });
 
     } finally {
-        client.release();
+        client?.release(discardClient ? new Error('Discarding unusable PostgreSQL connection') : undefined);
     }
 });
 
+
+router.get('/all', requireRole('librarian', 'admin'), async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT b.borrowing_id, b.book_id, b.user_id, u.full_name, u.email,
+                    bk.title, bk.author, b.borrowed_at, b.due_at, b.returned_at, b.status
+             FROM borrowings b
+             JOIN users u ON u.user_id = b.user_id
+             JOIN books bk ON bk.book_id = b.book_id
+             ORDER BY CASE WHEN b.status = 'borrowed' THEN 0 ELSE 1 END,
+                      b.due_at ASC, b.borrowed_at DESC`
+        );
+
+        res.json({ borrowings: result.rows });
+    } catch (error) {
+        console.error('GET ALL BORROWINGS ERROR:', error);
+        res.status(500).json({ message: 'Could not retrieve library borrowing records' });
+    }
+});
 
 // ==============================
 // GET CURRENT USER BORROWINGS
