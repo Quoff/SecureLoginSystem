@@ -9,6 +9,55 @@ const pool = require('./config/database');
 
 const app = express();
 
+const localFrontendOrigins = new Set([
+    'http://localhost:8081',
+    'http://127.0.0.1:8081'
+]);
+
+const configuredFrontendOrigins = new Set(
+    (process.env.FRONTEND_ORIGINS || '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+);
+
+const trustedFrontendOrigins = new Set([
+    ...localFrontendOrigins,
+    ...configuredFrontendOrigins
+]);
+
+function applyCors(req, res, next) {
+    const origin = req.get('Origin');
+
+    // Native clients and same-origin requests do not need CORS headers.
+    if (!origin) {
+        return next();
+    }
+
+    // Untrusted origins receive no CORS permission headers, but are not
+    // rejected by this middleware. Existing routes handle the request.
+    if (!trustedFrontendOrigins.has(origin)) {
+        return next();
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    res.setHeader(
+        'Access-Control-Allow-Methods',
+        'GET, POST, PUT, PATCH, DELETE, OPTIONS'
+    );
+    res.setHeader('Vary', 'Origin');
+
+    // Complete preflight only for trusted origins.
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(204);
+    }
+
+    next();
+}
+
+// Tell Express when a production host is forwarding requests through a proxy.
 if (process.env.NODE_ENV === 'production') {
     app.set('trust proxy', 1);
 }
@@ -26,6 +75,7 @@ const backupRoutes = require('./routes/backup');
 
 async function ensureSessionTable() {
     try {
+        // Keep login sessions in PostgreSQL so they survive server restarts.
         await pool.query(`
             CREATE TABLE IF NOT EXISTS public.user_sessions (
                 sid varchar(255) NOT NULL,
@@ -64,7 +114,9 @@ async function startApp() {
         await ensureSessionTable();
 
         app.use(express.json());
+        app.use(applyCors);
 
+        // Store only a signed session cookie in the browser; session data stays in PostgreSQL.
         app.use(
             session({
                 store: new PgSession({
@@ -87,6 +139,7 @@ async function startApp() {
 
         app.use(express.static(path.join(__dirname, 'public')));
 
+        // Connect each API path to the router that handles that feature.
         app.use('/auth', authRoutes);
         app.use('/dashboard', dashboardRoutes);
         app.use('/admin', adminRoutes);
