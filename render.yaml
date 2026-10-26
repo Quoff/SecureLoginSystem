@@ -1,9 +1,9 @@
 services:
   - type: web
     name: secure-login-system
-    runtime: node
-    buildCommand: npm install
-    startCommand: npm start
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /
     envVars:
       - key: NODE_ENV
@@ -23,6 +23,12 @@ services:
       - key: MAIL_FROM
         sync: false
       - key: BACKUP_CLOUD_REMOTE
-        sync: false
+        value: gdrive:library-backups
       - key: BACKUP_RCLONE
+        value: rclone
+      - key: RCLONE_CONFIG_GDRIVE_TYPE
+        value: drive
+      - key: RCLONE_CONFIG_GDRIVE_SCOPE
+        value: drive
+      - key: RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_CREDENTIALS
         sync: false

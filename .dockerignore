@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+node_modules
+backups
+cloud_test
+mobile
+coverage
+npm-debug.log*
