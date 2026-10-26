@@ -37,7 +37,7 @@ if (localBackupBtn) {
 
             backupProgress.hidden = false;
             backupProgressBar.removeAttribute('value');
-            backupProgressLabel.textContent = 'Creating and validating backup…';
+            backupProgressLabel.textContent = 'Creating and validating backup...';
 
             try {
 
@@ -116,7 +116,7 @@ if (cloudBackupBtn) {
         backupMessage.style.color = '#53633d';
         backupProgress.hidden = false;
         backupProgressBar.removeAttribute('value');
-        backupProgressLabel.textContent = 'Creating and uploading backup…';
+        backupProgressLabel.textContent = 'Creating and uploading backup...';
 
         try {
             const response = await fetch('/admin-backup/cloud', {

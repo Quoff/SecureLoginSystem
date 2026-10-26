@@ -91,7 +91,7 @@ router.post('/cloud', requireRole('admin'), async (req, res) => {
         const remote = String(BACKUP_REMOTE || '').trim();
         if (!remote) {
             return res.status(503).json({
-                message: 'Cloud backup is not configured. Set BACKUP_REMOTE and configure rclone.'
+                message: 'Cloud backup is not configured. Set BACKUP_CLOUD_REMOTE and configure rclone.'
             });
         }
 

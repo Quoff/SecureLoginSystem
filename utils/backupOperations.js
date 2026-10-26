@@ -3,6 +3,44 @@ const path = require('path');
 const BACKUP_DATABASE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 const DEFAULT_SUBPROCESS_TIMEOUT_MS = 120000;
 
+function connectionConfig(env) {
+    if (String(env.DATABASE_URL || '').trim()) {
+        let databaseUrl;
+
+        try {
+            databaseUrl = new URL(env.DATABASE_URL);
+        } catch {
+            throw new Error('Invalid DATABASE_URL');
+        }
+
+        if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) {
+            throw new Error('DATABASE_URL must use the postgres protocol');
+        }
+
+        const database = decodeURIComponent(databaseUrl.pathname.replace(/^\/+/, ''));
+        const config = {
+            host: databaseUrl.hostname,
+            port: databaseUrl.port || '5432',
+            user: decodeURIComponent(databaseUrl.username),
+            password: decodeURIComponent(databaseUrl.password),
+            database
+        };
+
+        const sslMode = databaseUrl.searchParams.get('sslmode');
+        if (sslMode) config.sslMode = sslMode;
+
+        return config;
+    }
+
+    return {
+        host: env.DB_HOST,
+        port: env.DB_PORT,
+        user: env.DB_USER,
+        password: env.DB_PASSWORD,
+        database: env.DB_NAME
+    };
+}
+
 function isValidBackupDatabaseName(value) {
     return typeof value === 'string' && BACKUP_DATABASE_NAME_PATTERN.test(value);
 }
@@ -14,24 +52,29 @@ function isValidBackupConfirmation(databaseName, confirmation) {
 }
 
 function requireBackupConfig(env) {
-    const required = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
-    const missing = required.filter(name => !String(env[name] || '').trim());
+    const config = connectionConfig(env);
+    const required = ['host', 'port', 'database', 'user', 'password'];
+    const missing = required.filter(name => !String(config[name] || '').trim());
 
     if (missing.length > 0) {
-        throw new Error(`Missing backup configuration: ${missing.join(', ')}`);
+        const names = String(env.DATABASE_URL || '').trim()
+            ? 'DATABASE_URL'
+            : 'DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD';
+        throw new Error(`Missing backup configuration: ${names}`);
     }
 
-    if (!isValidBackupDatabaseName(env.DB_NAME)) {
+    if (!isValidBackupDatabaseName(config.database)) {
         throw new Error('Invalid backup database name');
     }
 }
 
 function databaseArguments(env) {
+    const config = connectionConfig(env);
     return [
-        '-h', env.DB_HOST,
-        '-p', env.DB_PORT,
-        '-U', env.DB_USER,
-        '-d', env.DB_NAME
+        '-h', config.host,
+        '-p', config.port,
+        '-U', config.user,
+        '-d', config.database
     ];
 }
 
@@ -54,11 +97,14 @@ async function createValidatedBackup({
     signal
 }) {
     requireBackupConfig(env);
+    const config = connectionConfig(env);
 
     const childEnv = {
         ...env,
-        PGPASSWORD: env.DB_PASSWORD
+        PGPASSWORD: config.password
     };
+
+    if (config.sslMode) childEnv.PGSSLMODE = config.sslMode;
 
     await fsPromises.mkdir(backupDir, { recursive: true });
 
@@ -95,7 +141,7 @@ async function createValidatedBackup({
             subprocessOptions
         );
 
-        if (identity.stdout.trim() !== env.DB_NAME) {
+        if (identity.stdout.trim() !== config.database) {
             throw new Error('Connected database does not match configured database');
         }
 
@@ -156,6 +202,7 @@ async function uploadBackup({
 
 module.exports = {
     createValidatedBackup,
+    connectionConfig,
     isValidBackupDatabaseName,
     isValidBackupConfirmation,
     requireBackupConfig,

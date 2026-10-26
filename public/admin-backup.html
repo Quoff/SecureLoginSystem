@@ -115,7 +115,8 @@
 
                 <p>
                     Create a backup of the PostgreSQL database
-                    on the application server.
+                    on the application server. Render storage is temporary,
+                    so use cloud backup for durable recovery.
                 </p>
 
                 <button
@@ -153,7 +154,7 @@
                 </button>
 
                 <small>
-                    Requires `BACKUP_REMOTE` and a configured rclone remote.
+                    Requires `BACKUP_CLOUD_REMOTE` and a configured rclone remote.
                 </small>
 
             </div>

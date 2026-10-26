@@ -1,5 +1,6 @@
 const {
     createValidatedBackup,
+    connectionConfig,
     isValidBackupDatabaseName,
     isValidBackupConfirmation,
     requireBackupConfig,
@@ -52,6 +53,50 @@ function expectStagingCleanup(fsPromises) {
 }
 
 describe('validated backup operations', () => {
+    test('reads a Render-style DATABASE_URL without exposing its password in arguments', () => {
+        const config = connectionConfig({
+            DATABASE_URL: 'postgresql://backup-user:secret%40password@db.example.com:6543/library?sslmode=require'
+        });
+
+        expect(config).toEqual({
+            host: 'db.example.com',
+            port: '6543',
+            user: 'backup-user',
+            password: 'secret@password',
+            database: 'library',
+            sslMode: 'require'
+        });
+    });
+
+    test('uses DATABASE_URL credentials for the backup subprocess', async () => {
+        const execFileAsync = jest.fn(async command => command.includes('psql')
+            ? { stdout: 'library\n' }
+            : { stdout: '' });
+        const fsPromises = fakeFs();
+
+        await createValidatedBackup({
+            env: {
+                DATABASE_URL: 'postgres://backup-user:secret@db.example.com:5432/library?sslmode=require'
+            },
+            execFileAsync,
+            fsPromises,
+            psqlPath: 'psql',
+            pgDumpPath: 'pg_dump',
+            pgRestorePath: 'pg_restore',
+            backupDir: 'backup-dir',
+            backupPath: 'backup-file'
+        });
+
+        expect(execFileAsync).toHaveBeenNthCalledWith(
+            1,
+            'psql',
+            ['-h', 'db.example.com', '-p', '5432', '-U', 'backup-user', '-d', 'library', '-At', '-c', 'SELECT current_database()'],
+            expect.objectContaining({
+                env: expect.objectContaining({ PGPASSWORD: 'secret', PGSSLMODE: 'require' })
+            })
+        );
+    });
+
     test.each([
         'postgres',
         'secure_login',
