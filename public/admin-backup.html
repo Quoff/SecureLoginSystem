@@ -88,7 +88,14 @@
         <p
             id="backupMessage"
             class="page-message"
+            role="status"
+            aria-live="polite"
         ></p>
+
+        <div id="backupProgress" class="backup-progress" hidden>
+            <label id="backupProgressLabel" for="backupProgressBar">Creating and validating backup…</label>
+            <progress id="backupProgressBar" aria-labelledby="backupProgressLabel"></progress>
+        </div>
 
 
         <section class="backup-grid">
@@ -141,14 +148,12 @@
                 <button
                     id="cloudBackupBtn"
                     class="primary-btn"
-                    disabled
                 >
                     Cloud Backup
                 </button>
 
                 <small>
-                    Cloud storage will be connected
-                    after Supabase Storage is configured.
+                    Requires `BACKUP_REMOTE` and a configured rclone remote.
                 </small>
 
             </div>

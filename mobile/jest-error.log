@@ -1,0 +1,19 @@
+
+> mobile@1.0.0 test
+> jest --runInBand --no-cache
+
+FAIL src/components/FoundationComponents.test.tsx
+  ● Test suite failed to run
+
+    ReferenceError: You are trying to `import` a file outside of the scope of the test code.
+
+      at Runtime._execModule (node_modules/jest-runtime/build/index.js:1218:13)
+      at require (node_modules/expo/build/winter/winter/runtime.native.ts:46:26)
+      at getValue (node_modules/expo/build/winter/winter/installGlobal.ts:102:21)
+      at Proxy.get (node_modules/expo/build/winter/winter/installGlobal.ts:44:16)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        11.51 s
+Ran all test suites.

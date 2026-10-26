@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireRole } = require('../middleware/authMiddleware');
 const pool = require('../config/database');
+const { safeLogError } = require('../utils/safeLog');
 
 const router = express.Router();
 
@@ -8,6 +9,7 @@ const router = express.Router();
 // ==============================
 // GET ALL USERS
 // ==============================
+// Return account details needed by the administrator's user table.
 router.get('/users', requireRole('admin'), async (req, res) => {
     try {
         const result = await pool.query(
@@ -22,7 +24,7 @@ router.get('/users', requireRole('admin'), async (req, res) => {
         });
 
     } catch (error) {
-        console.error('ADMIN USERS ERROR:', error);
+        safeLogError('ADMIN USERS ERROR', error);
 
         res.status(500).json({
             message: 'Could not retrieve users'
@@ -34,6 +36,7 @@ router.get('/users', requireRole('admin'), async (req, res) => {
 // ==============================
 // CHANGE USER ROLE
 // ==============================
+// Change another account's role, then remove its old sessions so permissions refresh.
 router.put('/users/:user_id/role', requireRole('admin'), async (req, res) => {
     try {
         const targetUserId = Number(req.params.user_id);
@@ -101,7 +104,7 @@ router.put('/users/:user_id/role', requireRole('admin'), async (req, res) => {
         });
 
     } catch (error) {
-        console.error('ROLE UPDATE ERROR:', error);
+        safeLogError('ROLE UPDATE ERROR', error);
 
         res.status(500).json({
             message: 'Could not update user role'

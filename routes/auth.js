@@ -1,18 +1,100 @@
 const express = require('express');
 const pool = require('../config/database');
-const { hashPassword, verifyPassword } = require('../utils/password');
+const {
+    hashSaltPassword,
+    hashPepperPassword,
+    isValidPassword,
+    verifySaltPassword,
+    verifyPepperPassword,
+    verifyPassword
+} = require('../utils/password');
 const { generateOtp } = require('../utils/otp');
 const {
     sendOtpEmail,
     sendVerificationEmail
 } = require('../utils/mail');
+const { shouldUseDebugOtp } = require('../config/runtime');
+const {
+    consumeEmailVerification,
+    consumeLoginOtp
+} = require('../utils/authTransactions');
+const { safeLogError } = require('../utils/safeLog');
+const { requireAuth } = require('../middleware/authMiddleware');
 
 
 const router = express.Router();
 
-const shouldUseDebugOtp = () => {
-    return process.env.NODE_ENV === 'development';
-};
+// Let an authenticated member change their own password after proving the current one.
+// The password is stored as two independent Argon2id hashes; the pepper stays server-side.
+router.post('/change-password', requireAuth, async (req, res) => {
+    const { current_password: currentPassword, new_password: newPassword } = req.body || {};
+
+    if (typeof currentPassword !== 'string' || currentPassword.length > 128 || !isValidPassword(newPassword)) {
+        return res.status(400).json({ message: 'Enter your current password and a new password of 12 to 128 characters' });
+    }
+
+    let client;
+    try {
+        const currentResult = await pool.query(
+            `SELECT password_hash, salt_password_hash, pepper_password_hash
+             FROM users WHERE user_id = $1`,
+            [req.session.user_id]
+        );
+        if (!currentResult.rows.length) {
+            return res.status(401).json({ message: 'Account not found' });
+        }
+
+        const stored = currentResult.rows[0];
+        let valid = false;
+        if (stored.salt_password_hash && stored.pepper_password_hash) {
+            const [saltOk, pepperOk] = await Promise.all([
+                verifySaltPassword(currentPassword, stored.salt_password_hash),
+                verifyPepperPassword(currentPassword, stored.pepper_password_hash)
+            ]);
+            valid = saltOk && pepperOk;
+        } else if (!stored.salt_password_hash && !stored.pepper_password_hash && stored.password_hash) {
+            valid = await verifyPassword(currentPassword, stored.password_hash);
+        }
+        if (!valid) return res.status(401).json({ message: 'Current password is incorrect' });
+
+        const [saltHash, pepperHash] = await Promise.all([
+            hashSaltPassword(newPassword),
+            hashPepperPassword(newPassword)
+        ]);
+
+        client = await pool.connect();
+        await client.query('BEGIN');
+        const updated = await client.query(
+            `UPDATE users
+             SET password_hash = $1, salt_password_hash = $2, pepper_password_hash = $1
+             WHERE user_id = $3
+               AND password_hash IS NOT DISTINCT FROM $4
+               AND salt_password_hash IS NOT DISTINCT FROM $5
+               AND pepper_password_hash IS NOT DISTINCT FROM $6`,
+            [pepperHash, saltHash, req.session.user_id, stored.password_hash, stored.salt_password_hash, stored.pepper_password_hash]
+        );
+        if (updated.rowCount !== 1) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: 'Password changed elsewhere. Sign in again and retry.' });
+        }
+        // Keep this verified session so the user can continue; revoke the account's other sessions.
+        await client.query(
+            `DELETE FROM public.user_sessions
+             WHERE sess->>'user_id' = $1 AND sid <> $2`,
+            [String(req.session.user_id), req.sessionID]
+        );
+        await client.query('COMMIT');
+        return res.json({ message: 'Password updated. Other signed-in sessions have been ended.' });
+    } catch (error) {
+        if (client) {
+            try { await client.query('ROLLBACK'); } catch (rollbackError) { safeLogError('PASSWORD UPDATE ROLLBACK ERROR', rollbackError); }
+        }
+        safeLogError('CHANGE PASSWORD ERROR', error);
+        return res.status(500).json({ message: 'Could not update password' });
+    } finally {
+        client?.release();
+    }
+});
 
 const buildDebugOtpResponse = (message, code, extra = {}) => ({
     ...extra,
@@ -21,6 +103,42 @@ const buildDebugOtpResponse = (message, code, extra = {}) => ({
     dev_mode: true
 });
 
+async function migrateLegacyPassword(userId, legacyHash, password) {
+    const saltPasswordHash = await hashSaltPassword(password);
+    const pepperPasswordHash = await hashPepperPassword(password);
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const result = await client.query(
+            `UPDATE users
+             SET salt_password_hash = $1,
+                 pepper_password_hash = $2
+             WHERE user_id = $3
+             AND password_hash = $4
+             AND salt_password_hash IS NULL
+             AND pepper_password_hash IS NULL`,
+            [saltPasswordHash, pepperPasswordHash, userId, legacyHash]
+        );
+
+        await client.query('COMMIT');
+        return result.rowCount === 1;
+    } catch (error) {
+        try {
+            await client.query('ROLLBACK');
+        } catch (rollbackError) {
+            safeLogError('PASSWORD MIGRATION ROLLBACK ERROR', rollbackError);
+        }
+
+        safeLogError('PASSWORD MIGRATION ERROR', error);
+        return false;
+    } finally {
+        client.release();
+    }
+}
+
+// Create the account first, then require the owner to verify their email.
 router.post('/register', async (req, res) => {
     try {
 
@@ -33,6 +151,12 @@ router.post('/register', async (req, res) => {
         if (!full_name || !email || !password) {
             return res.status(400).json({
                 message: 'All fields are required'
+            });
+        }
+
+        if (!isValidPassword(password)) {
+            return res.status(400).json({
+                message: 'Password must be between 12 and 128 characters'
             });
         }
 
@@ -63,39 +187,53 @@ router.post('/register', async (req, res) => {
             });
         }
 
-// Hash password using Argon2 and PASSWORD_PEPPER
-const passwordHash = await hashPassword(password);
+        // Store two independent encoded Argon2id hashes, never the original password.
+        const saltPasswordHash = await hashSaltPassword(password);
+        const pepperPasswordHash = await hashPepperPassword(password);
 
-        // Create unverified user
-        const userResult = await pool.query(
-            `INSERT INTO users
-             (full_name, email, password_hash)
-             VALUES ($1, $2, $3)
-             RETURNING user_id, full_name, email, role`,
-            [
-                full_name.trim(),
-                normalizedEmail,
-                passwordHash
-            ]
-        );
+        const client = await pool.connect();
+        let user;
+        const verificationCode = generateOtp();
 
-        const user = userResult.rows[0];
+        try {
+            await client.query('BEGIN');
 
-        // Generate email verification code
-        const verificationCode =
-            generateOtp();
+            // Keep user creation and its verification code atomic.
+            const userResult = await client.query(
+                `INSERT INTO users
+                 (full_name, email, password_hash, salt_password_hash, pepper_password_hash)
+                 VALUES ($1, $2, $3, $4, $5)
+                 RETURNING user_id, full_name, email, role`,
+                [
+                    full_name.trim(),
+                    normalizedEmail,
+                    pepperPasswordHash,
+                    saltPasswordHash,
+                    pepperPasswordHash
+                ]
+            );
 
-        // Store verification code
-        await pool.query(
-            `INSERT INTO email_verification_codes
-             (user_id, code, expires_at)
-             VALUES
-             ($1, $2, CURRENT_TIMESTAMP + INTERVAL '10 minutes')`,
-            [
-                user.user_id,
-                verificationCode
-            ]
-        );
+            user = userResult.rows[0];
+
+            await client.query(
+                `INSERT INTO email_verification_codes
+                 (user_id, code, expires_at)
+                 VALUES
+                 ($1, $2, CURRENT_TIMESTAMP + INTERVAL '10 minutes')`,
+                [user.user_id, verificationCode]
+            );
+
+            await client.query('COMMIT');
+        } catch (error) {
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                safeLogError('REGISTRATION ROLLBACK ERROR', rollbackError);
+            }
+            throw error;
+        } finally {
+            client.release();
+        }
 
         // Send code to real email
         const registrationEmailSent = await sendVerificationEmail(
@@ -125,10 +263,7 @@ const passwordHash = await hashPassword(password);
 
     } catch (error) {
 
-        console.error(
-            'REGISTRATION ERROR:',
-            error
-        );
+        safeLogError('REGISTRATION ERROR', error);
 
         res.status(500).json({
             message: 'Registration failed'
@@ -136,9 +271,9 @@ const passwordHash = await hashPassword(password);
     }
 });
 
+//LOGIN
 
-
-
+// Check the password before issuing either an email-verification or login code.
 router.post('/login', async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -153,7 +288,9 @@ router.post('/login', async (req, res) => {
 
         // Find user
         const result = await pool.query(
-            `SELECT *
+            `SELECT user_id, full_name, email, password_hash,
+                    salt_password_hash, pepper_password_hash,
+                    email_verified_at, role
              FROM users
              WHERE email = $1`,
             [normalizedEmail]
@@ -167,11 +304,28 @@ router.post('/login', async (req, res) => {
 
         const user = result.rows[0];
 
-        // Check password FIRST
-        const passwordCorrect = await verifyPassword(
-            password,
-            user.password_hash
-        );
+        let passwordCorrect = false;
+        let legacyPassword = false;
+
+        if (user.salt_password_hash && user.pepper_password_hash) {
+            try {
+                const [saltPasswordCorrect, pepperPasswordCorrect] = await Promise.all([
+                    verifySaltPassword(password, user.salt_password_hash),
+                    verifyPepperPassword(password, user.pepper_password_hash)
+                ]);
+
+                passwordCorrect = saltPasswordCorrect && pepperPasswordCorrect;
+            } catch (error) {
+                passwordCorrect = false;
+            }
+        } else if (!user.salt_password_hash && !user.pepper_password_hash) {
+            try {
+                passwordCorrect = await verifyPassword(password, user.password_hash);
+                legacyPassword = passwordCorrect;
+            } catch (error) {
+                passwordCorrect = false;
+            }
+        }
 
         if (!passwordCorrect) {
             return res.status(401).json({
@@ -179,9 +333,11 @@ router.post('/login', async (req, res) => {
             });
         }
 
-        // ==========================================
-        // EMAIL VERIFICATION CHECK
-        // ==========================================
+        if (legacyPassword) {
+            await migrateLegacyPassword(user.user_id, user.password_hash, password);
+        }
+
+        // Unverified accounts must verify their email before they can complete login.
 
         if (!user.email_verified_at) {
 
@@ -236,9 +392,7 @@ router.post('/login', async (req, res) => {
             });
         }
 
-        // ==========================================
-        // LOGIN 2FA
-        // ==========================================
+        // A verified account must also enter a fresh, short-lived second-factor code.
 
         // Disable previous login OTPs
         await pool.query(
@@ -292,7 +446,7 @@ router.post('/login', async (req, res) => {
 
     } catch (error) {
 
-        console.error('LOGIN ERROR:', error);
+        safeLogError('LOGIN ERROR', error);
 
         res.status(500).json({
             message: 'Unable to complete login'
@@ -304,6 +458,7 @@ router.post('/login', async (req, res) => {
 
 
 
+// Validate the latest unused login code, then create the authenticated session.
 router.post('/verify-otp', async (req, res) => {
     try {
         const { user_id, code } = req.body;
@@ -314,70 +469,42 @@ router.post('/verify-otp', async (req, res) => {
             });
         }
 
-        const submittedCode = String(code).trim();
-
-        // Get the latest unused OTP for this user
-        const result = await pool.query(
-            `SELECT *
-             FROM two_factor_codes
-             WHERE user_id = $1
-             AND used = FALSE
-             ORDER BY created_at DESC
-             LIMIT 1`,
-            [user_id]
+        const result = await consumeLoginOtp(
+            pool,
+            user_id,
+            String(code).trim()
         );
 
-        if (result.rows.length === 0) {
+        if (!result.ok && result.reason === 'missing') {
             return res.status(401).json({
                 message: 'No active OTP found'
             });
         }
 
-        const otp = result.rows[0];
-
-   const storedCode = String(otp.code).trim();
-
-if (storedCode !== submittedCode) {
-    return res.status(401).json({
-        message: 'Invalid OTP'
-    });
-}
-
-        // Check OTP expiry
-        if (new Date() > new Date(otp.expires_at)) {
+        if (!result.ok && result.reason === 'expired') {
             return res.status(401).json({
                 message: 'OTP has expired'
             });
         }
 
-        // Mark OTP as used
-        await pool.query(
-            `UPDATE two_factor_codes
-             SET used = TRUE
-             WHERE id = $1`,
-            [otp.id]
-        );
+        if (!result.ok && result.reason === 'user_not_found') {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
 
-   // Get the user's role
-const userResult = await pool.query(
-    `SELECT user_id, full_name, email, role
-     FROM users
-     WHERE user_id = $1`,
-    [user_id]
-);
+        if (!result.ok) {
+            return res.status(401).json({
+                message: 'Invalid OTP'
+            });
+        }
 
-if (userResult.rows.length === 0) {
-    return res.status(404).json({
-        message: 'User not found'
-    });
-}
+        const user = result.user;
 
-const user = userResult.rows[0];
-
-// Create a new session after successful 2FA
+// Give each successful login a new session ID so an old one cannot be reused.
 req.session.regenerate((err) => {
     if (err) {
-        console.error('SESSION ERROR:', err);
+        safeLogError('SESSION ERROR', err);
 
         return res.status(500).json({
             message: 'Could not create login session'
@@ -391,7 +518,7 @@ req.session.regenerate((err) => {
 
     req.session.save((err) => {
         if (err) {
-            console.error('SESSION SAVE ERROR:', err);
+            safeLogError('SESSION SAVE ERROR', err);
 
             return res.status(500).json({
                 message: 'Could not save login session'
@@ -411,7 +538,7 @@ req.session.regenerate((err) => {
 });
 
     } catch (error) {
-        console.error('OTP VERIFICATION ERROR:', error);
+        safeLogError('OTP VERIFICATION ERROR', error);
 
         res.status(500).json({
             message: 'OTP verification failed'
@@ -423,6 +550,7 @@ req.session.regenerate((err) => {
 // ==============================
 // RESEND EMAIL VERIFICATION
 // ==============================
+// Send a new code without revealing whether an email address has an account.
 router.post('/resend-email-verification', async (req, res) => {
     try {
 
@@ -512,10 +640,7 @@ router.post('/resend-email-verification', async (req, res) => {
 
     } catch (error) {
 
-        console.error(
-            'RESEND VERIFICATION ERROR:',
-            error
-        );
+        safeLogError('RESEND VERIFICATION ERROR', error);
 
         res.status(500).json({
             message:
@@ -525,7 +650,7 @@ router.post('/resend-email-verification', async (req, res) => {
 });
 
 
-//Session test
+// Return the current session profile so browser pages can check login status.
 router.get('/me', (req, res) => {
     if (!req.session.user_id) {
         return res.status(401).json({
@@ -547,6 +672,7 @@ router.get('/me', (req, res) => {
 // ==============================
 // VERIFY EMAIL
 // ==============================
+// Mark the account's email as verified only after an active code is confirmed.
 router.post('/verify-email', async (req, res) => {
     try {
         const { user_id, code } = req.body;
@@ -557,62 +683,43 @@ router.post('/verify-email', async (req, res) => {
             });
         }
 
-        const result = await pool.query(
-            `SELECT *
-             FROM email_verification_codes
-             WHERE user_id = $1
-             AND code = $2
-             AND used = FALSE
-             ORDER BY created_at DESC
-             LIMIT 1`,
-            [user_id, String(code).trim()]
+        const result = await consumeEmailVerification(
+            pool,
+            user_id,
+            String(code).trim()
         );
 
-        if (result.rows.length === 0) {
+        if (!result.ok && result.reason === 'invalid_code') {
             return res.status(401).json({
                 message: 'Invalid verification code'
             });
         }
 
-        const verification = result.rows[0];
-
-        // Check whether the code has expired
-        if (new Date() > new Date(verification.expires_at)) {
+        if (!result.ok && result.reason === 'expired') {
             return res.status(401).json({
                 message: 'Verification code has expired'
             });
         }
 
-        // Mark the verification code as used
-        await pool.query(
-            `UPDATE email_verification_codes
-             SET used = TRUE
-             WHERE id = $1`,
-            [verification.id]
-        );
-
-        // Mark the user's email as verified
-        const userResult = await pool.query(
-            `UPDATE users
-             SET email_verified_at = CURRENT_TIMESTAMP
-             WHERE user_id = $1
-             RETURNING user_id, full_name, email, role`,
-            [user_id]
-        );
-
-        if (userResult.rows.length === 0) {
+        if (!result.ok && result.reason === 'user_not_found') {
             return res.status(404).json({
                 message: 'User not found'
             });
         }
 
+        if (!result.ok) {
+            return res.status(401).json({
+                message: 'Invalid verification code'
+            });
+        }
+
         res.json({
             message: 'Email verified successfully',
-            user: userResult.rows[0]
+            user: result.user
         });
 
     } catch (error) {
-        console.error('EMAIL VERIFICATION ERROR:', error);
+        safeLogError('EMAIL VERIFICATION ERROR', error);
 
         res.status(500).json({
             message: 'Email verification failed'
@@ -627,6 +734,7 @@ router.post('/verify-email', async (req, res) => {
    LOGOUT
    ============================ */
 
+// Destroy server-side session data and clear the browser's session cookie.
 router.post('/logout', (req, res) => {
     if (!req.session) {
         return res.json({
@@ -636,14 +744,14 @@ router.post('/logout', (req, res) => {
 
     req.session.destroy((err) => {
         if (err) {
-            console.error('LOGOUT ERROR:', err);
+            safeLogError('LOGOUT ERROR', err);
 
             return res.status(500).json({
                 message: 'Could not log out'
             });
         }
 
-        res.clearCookie('connect.sid');
+        res.clearCookie('securelogin.sid');
 
         return res.json({
             message: 'Logged out successfully'

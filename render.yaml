@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: secure-login-system
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PASSWORD_PEPPER
+        generateValue: true
+      - key: FRONTEND_ORIGINS
+        sync: false
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: BACKUP_CLOUD_REMOTE
+        sync: false
+      - key: BACKUP_RCLONE
+        sync: false

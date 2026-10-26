@@ -25,6 +25,7 @@
             Create your library account
         </p>
 
+        <!-- New account details are sent to the registration API. -->
         <form id="registerForm">
 
             <div class="form-group">
@@ -56,8 +57,12 @@
                     type="password"
                     id="registerPassword"
                     placeholder="Create a strong password"
+                    minlength="12"
+                    maxlength="128"
+                    autocomplete="new-password"
                     required
                 >
+                <small>Use 12 to 128 characters. A longer passphrase is a good choice.</small>
             </div>
 
             <button type="submit" class="primary-btn">

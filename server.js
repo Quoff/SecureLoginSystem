@@ -1,11 +1,15 @@
 
 require('dotenv').config();
+const { validateRuntimeConfig } = require('./config/runtime');
+
+validateRuntimeConfig();
 
 const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const PgSession = require('connect-pg-simple')(session);
 const pool = require('./config/database');
+const { safeLogError } = require('./utils/safeLog');
 
 const app = express();
 
@@ -62,10 +66,6 @@ if (process.env.NODE_ENV === 'production') {
     app.set('trust proxy', 1);
 }
 
-if (!process.env.SESSION_SECRET) {
-    throw new Error('SESSION_SECRET is not configured');
-}
-
 const authRoutes = require('./routes/auth');
 const dashboardRoutes = require('./routes/dashboard');
 const adminRoutes = require('./routes/admin');
@@ -104,7 +104,7 @@ async function ensureSessionTable() {
             ON public.user_sessions (expire);
         `);
     } catch (error) {
-        console.error('SESSION TABLE SETUP ERROR:', error.message);
+        safeLogError('SESSION TABLE SETUP ERROR', error);
         throw error;
     }
 }
@@ -157,7 +157,7 @@ async function startApp() {
             console.log(`Server running on port ${PORT}`);
         });
     } catch (error) {
-        console.error('Failed to initialize session store:', error.message);
+        safeLogError('SESSION STORE INITIALIZATION ERROR', error);
         process.exit(1);
     }
 }

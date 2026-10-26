@@ -3,176 +3,116 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Dymonite Library - Dashboard</title>
-
     <link rel="stylesheet" href="css/style.css">
 </head>
-
 <body>
-
 <div class="dashboard-layout">
-
-    <aside class="sidebar">
-
+    <aside class="sidebar" id="dashboardSidebar">
         <div class="sidebar-logo">
             <div class="logo-icon">DL</div>
-            <div class="brand-copy">
-                <span>Dymonite Library</span>
-                <small>Repository of In-Depth Knowledge</small>
-            </div>
+            <div class="brand-copy"><span>Dymonite Library</span><small>Repository of In-Depth Knowledge</small></div>
         </div>
-
-        <nav id="mainNavigation">
-
-            <a href="dashboard.html" class="active">
-                Dashboard
-            </a>
-
-            <a href="books.html">
-                Books
-            </a>
-
-            <a href="borrowed.html" id="borrowedLink">
-                Borrowed Books
-            </a>
-
-            <a href="#" id="adminUsersLink" class="hidden">
-                Manage Users
-            </a>
-
+        <nav id="mainNavigation" aria-label="Main navigation">
+            <a href="dashboard.html" class="active" aria-current="page">Dashboard <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
+            <a href="books.html">Books <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
+            <a href="borrowed.html" id="borrowedLink">My Borrowing <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
+            <a href="borrowed.html" id="circulationLink" class="hidden">Circulation <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
+            <a href="admin-users.html" id="adminUsersLink" class="hidden">Manage Users <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
+            <a href="admin-backup.html" id="adminBackupLink" class="hidden">Backups <span class="nav-arrow" aria-hidden="true">&rsaquo;</span></a>
         </nav>
-
-        <button id="logoutBtn" class="logout-btn">
-            Logout
-        </button>
-
     </aside>
 
-
     <main class="dashboard-main">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <a href="dashboard.html">Home</a><span aria-hidden="true">&rsaquo;</span>
+            <span id="breadcrumbRole">Workspace</span><span aria-hidden="true">&rsaquo;</span>
+            <span aria-current="page">Dashboard</span>
+        </nav>
 
         <header class="dashboard-header">
-
             <div>
-                <h1>Dashboard</h1>
-                <p id="welcomeMessage">
-                    Welcome back.
-                </p>
+                <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-controls="mainNavigation" aria-expanded="false" aria-label="Open navigation">☰</button>
+                <div class="dashboard-title-row"><h1 id="dashboardTitle">Dashboard</h1><span id="roleBadge" class="role-badge">Loading</span></div>
+                <p id="welcomeMessage">Welcome back.</p>
             </div>
-
-            <div class="user-info">
-
-                <div class="avatar" id="userAvatar">
-                    U
-                </div>
-
-                <div>
-                    <strong id="userName">User</strong>
-                    <span id="userRole">Role</span>
-                </div>
-
+            <div class="topbar-actions">
+                <div class="user-info"><div class="avatar" id="userAvatar">U</div><div><strong id="userName">User</strong><span id="userRole">Role</span></div></div>
+                <button id="logoutBtn" class="logout-btn" type="button">Logout</button>
             </div>
-
         </header>
 
-
         <section class="role-banner">
+            <div><span class="small-label">Your workspace</span><h2 id="roleTitle">Loading...</h2></div>
+            <p id="roleDescription">Loading your account information...</p>
+        </section>
+        <p id="dashboardMessage" class="dashboard-message" role="status" aria-live="polite"></p>
 
-            <div>
-                <span class="small-label">Account Role</span>
-                <h2 id="roleTitle">Loading...</h2>
+        <section class="role-dashboard" data-role-view="student" aria-labelledby="studentHeading" hidden>
+            <div class="section-header"><div><span class="eyebrow">Reader workspace</span><h2 id="studentHeading">Your library at a glance</h2></div><span class="status-badge active-status">Student account</span></div>
+            <div class="stats-grid">
+                <article class="stat-card"><h3>Books available</h3><strong id="studentBooksAvailable">—</strong><p>Ready to discover</p></article>
+                <article class="stat-card"><h3>Your borrowed books</h3><strong id="studentBorrowed">—</strong><p>Currently checked out</p></article>
+                <article class="stat-card"><h3>Due soon</h3><strong id="studentDueSoon">—</strong><p>Due within three days</p></article>
+                <article class="stat-card attention-card"><h3>Overdue</h3><strong id="studentOverdue">—</strong><p>Past the due date</p></article>
+                <article class="stat-card"><h3>Account</h3><strong class="status-active">Active</strong><p>Library access enabled</p></article>
             </div>
-
-            <p id="roleDescription">
-                Loading your account information...
-            </p>
-
+            <section class="analytics-card" data-circulation-chart="student" aria-labelledby="studentChartTitle">
+                <div class="analytics-heading"><div><span class="eyebrow">Live circulation</span><h3 id="studentChartTitle">Loan health</h3></div><span class="chart-badge">Current snapshot</span></div>
+                <div class="chart-track" data-chart-track role="img" aria-label="Loading circulation breakdown"><span class="chart-segment segment-overdue" data-chart-segment="overdue"></span><span class="chart-segment segment-due" data-chart-segment="due"></span><span class="chart-segment segment-current" data-chart-segment="current"></span></div>
+                <p class="chart-empty" data-chart-empty hidden>No active loans to chart yet.</p>
+                <div class="chart-legend"><div><span class="legend-dot legend-overdue"></span><span>Overdue</span><strong data-chart-value="overdue">-</strong></div><div><span class="legend-dot legend-due"></span><span>Due soon</span><strong data-chart-value="due">-</strong></div><div><span class="legend-dot legend-current"></span><span>Other active</span><strong data-chart-value="current">-</strong></div></div>
+            </section>
+            <div class="quick-actions"><div class="section-header"><h2>Continue your reading</h2></div><div class="action-grid">
+                <a href="books.html" class="action-card"><div class="action-icon">B</div><div><strong>Browse the collection</strong><p>Find your next book</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+                <a href="borrowed.html" class="action-card"><div class="action-icon">R</div><div><strong>My borrowing</strong><p>Check loans and due dates</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+            </div></div>
         </section>
 
-
-        <section class="stats-grid">
-
-            <div class="stat-card">
-                <h3>Books Available</h3>
-                <strong id="booksAvailableCount">—</strong>
-                <p>Currently in library</p>
+        <section class="role-dashboard" data-role-view="librarian" aria-labelledby="librarianHeading" hidden>
+            <div class="section-header"><div><span class="eyebrow">Library operations</span><h2 id="librarianHeading">Circulation and collection</h2></div><span class="status-badge staff-badge">Librarian</span></div>
+            <div class="stats-grid">
+                <article class="stat-card"><h3>Available copies</h3><strong id="librarianBooksAvailable">—</strong><p>Across the collection</p></article>
+                <article class="stat-card"><h3>Active loans</h3><strong id="librarianBorrowed">—</strong><p>Currently with readers</p></article>
+                <article class="stat-card attention-card"><h3>Due soon</h3><strong id="librarianDueSoon">—</strong><p>Follow-up may be needed</p></article>
+                <article class="stat-card overdue-card"><h3>Overdue</h3><strong id="librarianOverdue">—</strong><p>Past the due date</p></article>
+                <article class="stat-card"><h3>Your account</h3><strong class="status-active">Active</strong><p>Staff workspace enabled</p></article>
             </div>
-
-            <div class="stat-card">
-                <h3>Borrowed Books</h3>
-                <strong id="borrowedBooksCount">—</strong>
-                <p>Currently borrowed</p>
-            </div>
-
-            <div class="stat-card">
-                <h3>Due Soon</h3>
-                <strong id="dueSoonCount">—</strong>
-                <p>Needs attention</p>
-            </div>
-
-            <div class="stat-card">
-                <h3>Account Status</h3>
-                <strong class="status-active">
-                    Active
-                </strong>
-                <p>Account is protected</p>
-            </div>
-
+            <section class="analytics-card" data-circulation-chart="librarian" aria-labelledby="librarianChartTitle">
+                <div class="analytics-heading"><div><span class="eyebrow">Live circulation</span><h3 id="librarianChartTitle">Loan health</h3></div><span class="chart-badge">Current snapshot</span></div>
+                <div class="chart-track" data-chart-track role="img" aria-label="Loading circulation breakdown"><span class="chart-segment segment-overdue" data-chart-segment="overdue"></span><span class="chart-segment segment-due" data-chart-segment="due"></span><span class="chart-segment segment-current" data-chart-segment="current"></span></div>
+                <p class="chart-empty" data-chart-empty hidden>No active loans to chart yet.</p>
+                <div class="chart-legend"><div><span class="legend-dot legend-overdue"></span><span>Overdue</span><strong data-chart-value="overdue">-</strong></div><div><span class="legend-dot legend-due"></span><span>Due soon</span><strong data-chart-value="due">-</strong></div><div><span class="legend-dot legend-current"></span><span>Other active</span><strong data-chart-value="current">-</strong></div></div>
+            </section>
+            <div class="quick-actions"><div class="section-header"><h2>Library tools</h2></div><div class="action-grid">
+                <a href="books.html" class="action-card"><div class="action-icon">C</div><div><strong>Manage collection</strong><p>Review and update book inventory</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+                <a href="borrowed.html" class="action-card"><div class="action-icon">L</div><div><strong>Circulation records</strong><p>Review active and returned loans</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+            </div></div>
         </section>
 
-
-        <section class="quick-actions">
-
-            <div class="section-header">
-                <h2>Quick Actions</h2>
+        <section class="role-dashboard" data-role-view="admin" aria-labelledby="adminHeading" hidden>
+            <div class="section-header"><div><span class="eyebrow">System administration</span><h2 id="adminHeading">Library overview</h2></div><span class="status-badge admin-badge">Administrator</span></div>
+            <div class="stats-grid">
+                <article class="stat-card"><h3>Available copies</h3><strong id="adminBooksAvailable">—</strong><p>Across the collection</p></article>
+                <article class="stat-card"><h3>Active loans</h3><strong id="adminBorrowed">—</strong><p>Currently checked out</p></article>
+                <article class="stat-card attention-card"><h3>Due soon</h3><strong id="adminDueSoon">—</strong><p>Due within three days</p></article>
+                <article class="stat-card overdue-card"><h3>Overdue</h3><strong id="adminOverdue">—</strong><p>Past the due date</p></article>
+                <article class="stat-card"><h3>Registered accounts</h3><strong id="adminUserCount">—</strong><p>Students and library staff</p></article>
             </div>
-
-            <div class="action-grid">
-
-                <a href="books.html" class="action-card">
-                    <div class="action-icon">B</div>
-                    <div>
-                        <strong>Browse Books</strong>
-                        <p>View available library books</p>
-                    </div>
-                </a>
-
-                <a href="borrowed.html" class="action-card">
-                    <div class="action-icon">R</div>
-                    <div>
-                        <strong>Borrowed Books</strong>
-                        <p>View your borrowing records</p>
-                    </div>
-                </a>
-
-                <a href="#" id="manageUsersAction" class="action-card hidden">
-                    <div class="action-icon">U</div>
-                    <div>
-                        <strong>Manage Users</strong>
-                        <p>Manage users and roles</p>
-                    </div>
-                </a>
-
-<a href="#" id="backupAction" class="action-card hidden">
-    <div class="action-icon">B</div>
-
-    <div>
-        <strong>Database Backups</strong>
-        <p>Create and manage database backups</p>
-    </div>
-</a>
-
-            </div>
-
+            <section class="analytics-card" data-circulation-chart="admin" aria-labelledby="adminChartTitle">
+                <div class="analytics-heading"><div><span class="eyebrow">Live circulation</span><h3 id="adminChartTitle">Loan health</h3></div><span class="chart-badge">Current snapshot</span></div>
+                <div class="chart-track" data-chart-track role="img" aria-label="Loading circulation breakdown"><span class="chart-segment segment-overdue" data-chart-segment="overdue"></span><span class="chart-segment segment-due" data-chart-segment="due"></span><span class="chart-segment segment-current" data-chart-segment="current"></span></div>
+                <p class="chart-empty" data-chart-empty hidden>No active loans to chart yet.</p>
+                <div class="chart-legend"><div><span class="legend-dot legend-overdue"></span><span>Overdue</span><strong data-chart-value="overdue">-</strong></div><div><span class="legend-dot legend-due"></span><span>Due soon</span><strong data-chart-value="due">-</strong></div><div><span class="legend-dot legend-current"></span><span>Other active</span><strong data-chart-value="current">-</strong></div></div>
+            </section>
+            <div class="quick-actions"><div class="section-header"><h2>Administration</h2></div><div class="action-grid">
+                <a href="admin-users.html" class="action-card"><div class="action-icon">U</div><div><strong>Manage users</strong><p>Review accounts and assign roles</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+                <a href="admin-backup.html" class="action-card"><div class="action-icon">B</div><div><strong>Database backups</strong><p>Create and review database backups</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+                <a href="books.html" class="action-card"><div class="action-icon">C</div><div><strong>Collection</strong><p>View the library catalog</p></div><span class="action-arrow" aria-hidden="true">→</span></a>
+            </div></div>
         </section>
-
-
     </main>
-
 </div>
-
 <script src="js/app.js"></script>
-
 </body>
 </html>

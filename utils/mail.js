@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { safeLogError } = require('./safeLog');
 
 const mailHost = process.env.MAIL_HOST || 'smtp.gmail.com';
 const mailPort = Number(process.env.MAIL_PORT || 465);
@@ -8,6 +9,7 @@ const mailPassword = process.env.MAIL_PASSWORD;
 const resendApiKey = process.env.RESEND_API_KEY;
 const mailFrom = process.env.MAIL_FROM || mailUser;
 
+// Create the SMTP connection only when both login details are configured.
 const transporter = mailUser && mailPassword
     ? nodemailer.createTransport({
         host: mailHost,
@@ -25,6 +27,7 @@ const transporter = mailUser && mailPassword
     : null;
 
 async function sendMailWithFallback({ to, subject, text, html }) {
+    // Prefer the email API when configured; otherwise use the SMTP transporter below.
     if (resendApiKey) {
         if (!mailFrom) {
             console.error('RESEND CONFIGURATION ERROR: MAIL_FROM is not configured.');
@@ -49,7 +52,7 @@ async function sendMailWithFallback({ to, subject, text, html }) {
 
             return true;
         } catch (error) {
-            console.error('RESEND SEND ERROR:', error.message);
+            safeLogError('RESEND SEND ERROR', error);
             return false;
         }
     }
@@ -69,12 +72,13 @@ async function sendMailWithFallback({ to, subject, text, html }) {
         });
         return true;
     } catch (error) {
-        console.error('MAIL SEND ERROR:', error);
+        safeLogError('MAIL SEND ERROR', error);
         return false;
     }
 }
 
 async function sendOtpEmail(to, otp) {
+    // Login codes are short-lived, so the email tells the user their expiry time.
     return sendMailWithFallback({
         to,
         subject: 'Your Dymonite Library Verification Code',
@@ -89,6 +93,7 @@ async function sendOtpEmail(to, otp) {
 }
 
 async function sendVerificationEmail(to, code) {
+    // Email verification codes remain valid longer than login codes.
     return sendMailWithFallback({
         to,
         subject: 'Verify Your Dymonite Library Email',

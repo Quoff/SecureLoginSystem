@@ -3,6 +3,7 @@ require('dotenv').config();
 
 const pool = require('./config/database');
 
+// Check whether the PostgreSQL session table exists in the public schema.
 async function checkSessionTable() {
     try {
         const result = await pool.query(

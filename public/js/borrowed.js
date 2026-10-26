@@ -1,3 +1,4 @@
+// Load the signed-in student's borrowing records when this page opens.
 async function loadBorrowedBooks() {
     const container = document.getElementById('borrowedBooksContainer');
     const message = document.getElementById('borrowedMessage');
@@ -113,6 +114,7 @@ async function loadBorrowedBooks() {
 
 function attachReturnButtons() {
 
+    // These buttons are created after the records load, so attach handlers after rendering.
     const buttons =
         document.querySelectorAll('.return-btn');
 

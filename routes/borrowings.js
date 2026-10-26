@@ -1,9 +1,11 @@
 const express = require('express');
 const pool = require('../config/database');
 const { requireRole } = require('../middleware/authMiddleware');
+const { safeLogError } = require('../utils/safeLog');
 
 const router = express.Router();
 
+// Do not return a broken PostgreSQL connection to the shared pool.
 function isConnectionFailure(error) {
     const connectionCodes = ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE'];
 
@@ -33,6 +35,7 @@ router.post('/', requireRole('student'), async (req, res) => {
             });
         }
 
+        // Keep the availability check, borrowing row, and stock update in one transaction.
         await client.query('BEGIN');
 
         // Lock the book row while we check and update it
@@ -114,12 +117,12 @@ router.post('/', requireRole('student'), async (req, res) => {
             try {
                 await client.query('ROLLBACK');
             } catch (rollbackError) {
-                console.error('BORROW ROLLBACK ERROR:', rollbackError.message);
+                safeLogError('BORROW ROLLBACK ERROR', rollbackError);
                 discardClient = true;
             }
         }
 
-        console.error('BORROW BOOK ERROR:', error);
+        safeLogError('BORROW BOOK ERROR', error);
 
         res.status(500).json({
             message: 'Could not borrow book'
@@ -149,6 +152,7 @@ router.put('/:borrowing_id/return', requireRole('student', 'librarian', 'admin')
             });
         }
 
+        // Return the book and increase its available count as one all-or-nothing change.
         await client.query('BEGIN');
 
         // Find the borrowing
@@ -233,12 +237,12 @@ router.put('/:borrowing_id/return', requireRole('student', 'librarian', 'admin')
             try {
                 await client.query('ROLLBACK');
             } catch (rollbackError) {
-                console.error('RETURN ROLLBACK ERROR:', rollbackError.message);
+                safeLogError('RETURN ROLLBACK ERROR', rollbackError);
                 discardClient = true;
             }
         }
 
-        console.error('RETURN BOOK ERROR:', error);
+        safeLogError('RETURN BOOK ERROR', error);
 
         res.status(500).json({
             message: 'Could not return book'
@@ -264,7 +268,7 @@ router.get('/all', requireRole('librarian', 'admin'), async (req, res) => {
 
         res.json({ borrowings: result.rows });
     } catch (error) {
-        console.error('GET ALL BORROWINGS ERROR:', error);
+        safeLogError('GET ALL BORROWINGS ERROR', error);
         res.status(500).json({ message: 'Could not retrieve library borrowing records' });
     }
 });
@@ -299,7 +303,7 @@ router.get('/my', requireRole('student', 'librarian'), async (req, res) => {
         });
 
     } catch (error) {
-        console.error('GET BORROWINGS ERROR:', error);
+        safeLogError('GET BORROWINGS ERROR', error);
 
         res.status(500).json({
             message: 'Could not retrieve borrowing records'

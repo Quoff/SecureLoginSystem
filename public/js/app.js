@@ -1,3 +1,4 @@
+// Escape user-controlled text before placing it inside generated HTML.
 window.escapeHTML = function (value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({
         '&': '&amp;',
@@ -7,6 +8,27 @@ window.escapeHTML = function (value) {
         "'": '&#39;'
     })[character]);
 };
+
+// Add consistent browser navigation controls to authenticated pages.
+const dashboardHeader = document.querySelector('.dashboard-header');
+
+if (dashboardHeader && !document.querySelector('.page-navigation')) {
+    const navigation = document.createElement('nav');
+    navigation.className = 'page-navigation';
+    navigation.setAttribute('aria-label', 'Page navigation');
+    navigation.innerHTML = `
+        <button type="button" class="page-nav-btn" data-history-action="back" title="Go back" aria-label="Go back">←</button>
+        <a class="page-nav-btn" href="dashboard.html" title="Open dashboard" aria-label="Open dashboard">⌂</a>
+        <button type="button" class="page-nav-btn" data-history-action="forward" title="Go forward" aria-label="Go forward">→</button>
+    `;
+
+    dashboardHeader.appendChild(navigation);
+
+    navigation.querySelector('[data-history-action="back"]')
+        .addEventListener('click', () => window.history.back());
+    navigation.querySelector('[data-history-action="forward"]')
+        .addEventListener('click', () => window.history.forward());
+}
 
 // ============================
 // REGISTER PAGE
@@ -20,6 +42,7 @@ window.escapeHTML = function (value) {
 const registerForm =
     document.getElementById('registerForm');
 
+// This script is shared by pages, so attach a handler only when its form exists.
 if (registerForm) {
 
     registerForm.addEventListener(
@@ -131,7 +154,20 @@ if (registerForm) {
 // LOGIN PAGE
 // ============================
 
+// Login starts email verification or two-factor authentication; it does not create a session yet.
 const loginForm = document.getElementById('loginForm');
+
+const passwordToggle = document.getElementById('passwordToggle');
+const passwordInput = document.getElementById('password');
+
+if (passwordToggle && passwordInput) {
+    passwordToggle.addEventListener('click', function () {
+        const shouldShow = passwordInput.type === 'password';
+        passwordInput.type = shouldShow ? 'text' : 'password';
+        passwordToggle.textContent = shouldShow ? 'Hide' : 'Show';
+        passwordToggle.setAttribute('aria-label', `${shouldShow ? 'Hide' : 'Show'} password`);
+    });
+}
 
 if (loginForm) {
     loginForm.addEventListener('submit', async function (event) {
@@ -231,6 +267,7 @@ if (data.verification_required) {
 // OTP PAGE
 // ============================
 
+// Submit the short-lived login code to finish signing in.
 const otpForm = document.getElementById('otpForm');
 
 if (otpForm) {
@@ -321,105 +358,126 @@ if (otpForm) {
 // DASHBOARD
 // ============================
 
+// Load the profile and show a dashboard tailored to the verified session role.
 const userName = document.getElementById('userName');
 
 if (userName) {
+    const roleSettings = {
+        student: {
+            title: 'Student Dashboard',
+            description: 'Explore the collection, keep track of your loans, and stay ahead of due dates.',
+            badge: 'Student',
+            navLabel: 'My Borrowing'
+        },
+        librarian: {
+            title: 'Librarian Dashboard',
+            description: 'Monitor circulation and keep the library collection organized.',
+            badge: 'Librarian',
+            navLabel: 'My Borrowing'
+        },
+        admin: {
+            title: 'Administrator Dashboard',
+            description: 'Oversee library activity, user access, and system backups.',
+            badge: 'Administrator',
+            navLabel: 'My Borrowing'
+        }
+    };
+
+    function renderCirculationChart(role, stats) {
+        const total = Math.max(0, Number(stats.active_borrowings) || 0);
+        const overdue = Math.min(total, Math.max(0, Number(stats.overdue) || 0));
+        const dueSoon = Math.min(total - overdue, Math.max(0, Number(stats.due_soon) || 0));
+        const otherActive = Math.max(0, total - overdue - dueSoon);
+        const values = { overdue, due: dueSoon, current: otherActive };
+        const chart = document.querySelector(`[data-circulation-chart="${role}"]`);
+        if (!chart) return;
+
+        Object.entries(values).forEach(([key, value]) => {
+            chart.querySelector(`[data-chart-value="${key}"]`).textContent = value;
+            chart.querySelector(`[data-chart-segment="${key}"]`).style.width = total
+                ? `${(value / total) * 100}%`
+                : '0%';
+        });
+
+        chart.querySelector('[data-chart-track]').setAttribute(
+            'aria-label',
+            total
+                ? `Active loans: ${overdue} overdue, ${dueSoon} due soon, ${otherActive} other active.`
+                : 'There are no active loans.'
+        );
+        chart.querySelector('[data-chart-empty]').hidden = total !== 0;
+    }
 
     async function loadDashboard() {
-
         try {
-
-            const response = await fetch('/auth/me', {
-                method: 'GET',
-                credentials: 'include'
-            });
-
+            const response = await fetch('/auth/me', { credentials: 'include' });
             const data = await response.json();
 
-            if (!response.ok) {
+            if (response.status === 401 || response.status === 403 || !data.user || !roleSettings[data.user.role]) {
                 window.location.href = 'index.html';
                 return;
             }
+            if (!response.ok) throw new Error(data.message || 'Could not load your account.');
 
             const user = data.user;
+            const settings = roleSettings[user.role];
+            const displayName = user.full_name || 'Library member';
 
-            // Display user information
-            document.getElementById('userName').textContent =
-                user.full_name;
+            document.getElementById('userName').textContent = displayName;
+            document.getElementById('userRole').textContent = settings.badge;
+            document.getElementById('userAvatar').textContent = displayName.charAt(0).toUpperCase();
+            document.getElementById('dashboardTitle').textContent = settings.title;
+            document.getElementById('welcomeMessage').textContent = `Welcome back, ${displayName}.`;
+            document.getElementById('roleTitle').textContent = settings.badge;
+            document.getElementById('roleDescription').textContent = settings.description;
+            document.getElementById('roleBadge').textContent = settings.badge;
+            document.getElementById('roleBadge').classList.add(`${user.role}-role-badge`);
+            document.getElementById('breadcrumbRole').textContent = settings.badge;
+            document.querySelector(`[data-role-view="${user.role}"]`).hidden = false;
 
-            document.getElementById('userRole').textContent =
-                user.role;
-
-            document.getElementById('roleTitle').textContent =
-                user.role.charAt(0).toUpperCase() + user.role.slice(1);
-
-            document.getElementById('welcomeMessage').textContent =
-                `Welcome back, ${user.full_name}.`;
-
-            // Create avatar using first letter
-            document.getElementById('userAvatar').textContent =
-                user.full_name.charAt(0).toUpperCase();
-
-            const statsResponse = await fetch('/dashboard/', {
-                credentials: 'include'
+            const sidebar = document.getElementById('dashboardSidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            sidebarToggle.addEventListener('click', () => {
+                const isOpen = sidebar.classList.toggle('is-open');
+                sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+                sidebarToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
             });
-            if (statsResponse.ok) {
-                const statsData = await statsResponse.json();
-                document.getElementById('booksAvailableCount').textContent =
-                    statsData.stats.books_available;
-                document.getElementById('borrowedBooksCount').textContent =
-                    statsData.stats.active_borrowings;
-                document.getElementById('dueSoonCount').textContent =
-                    statsData.stats.due_soon;
+
+            if (user.role === 'librarian' || user.role === 'admin') {
+                document.getElementById('borrowedLink').classList.add('hidden');
+                document.getElementById('circulationLink').classList.remove('hidden');
             }
 
-            // Role description
-            const roleDescription =
-                document.getElementById('roleDescription');
-
-            if (user.role === 'student') {
-
-                roleDescription.textContent =
-                    'You can browse books and manage your borrowing records.';
-
-            } else if (user.role === 'librarian') {
-
-                roleDescription.textContent =
-                    'You can manage books and library borrowing activities.';
-
-            } else if (user.role === 'admin') {
-
-                roleDescription.textContent =
-                    'You can manage users, roles, and system administration.';
-
+            if (user.role === 'admin') {
+                document.getElementById('adminUsersLink').classList.remove('hidden');
+                document.getElementById('adminBackupLink').classList.remove('hidden');
             }
 
-            // Admin-only controls
-           if (user.role === 'admin') {
+            const statsResponse = await fetch('/dashboard/', { credentials: 'include' });
+            if (statsResponse.status === 401) {
+                window.location.href = 'index.html';
+                return;
+            }
+            if (!statsResponse.ok) {
+                document.getElementById('dashboardMessage').textContent = 'Dashboard totals are temporarily unavailable. Please refresh to try again.';
+                return;
+            }
 
-    const adminUsersLink =
-        document.getElementById('adminUsersLink');
-
-    const manageUsersAction =
-        document.getElementById('manageUsersAction');
-
-    const backupAction =
-        document.getElementById('backupAction');
-
-    adminUsersLink.classList.remove('hidden');
-    manageUsersAction.classList.remove('hidden');
-    backupAction.classList.remove('hidden');
-
-    adminUsersLink.href = 'admin-users.html';
-    manageUsersAction.href = 'admin-users.html';
-    backupAction.href = 'admin-backup.html';
-}
-
+            const statsData = await statsResponse.json();
+            const stats = statsData.stats || {};
+            const rolePrefix = user.role;
+            document.getElementById(`${rolePrefix}BooksAvailable`).textContent = stats.books_available ?? '-';
+            document.getElementById(`${rolePrefix}Borrowed`).textContent = stats.active_borrowings ?? '-';
+            document.getElementById(`${rolePrefix}DueSoon`).textContent = stats.due_soon ?? '-';
+            document.getElementById(`${rolePrefix}Overdue`).textContent = stats.overdue ?? '-';
+            renderCirculationChart(user.role, stats);
+            if (user.role === 'admin') {
+                document.getElementById('adminUserCount').textContent = stats.registered_accounts ?? '-';
+            }
         } catch (error) {
-
-            console.error(error);
-
-            window.location.href = 'index.html';
+            console.error('Could not load dashboard:', error);
+            const message = document.getElementById('dashboardMessage');
+            if (message) message.textContent = 'We could not load your dashboard. Check your connection and refresh the page.';
         }
     }
 
@@ -430,6 +488,7 @@ if (userName) {
 // ============================
 
 
+// Ask the server to destroy the session before returning to the login page.
 const logoutBtn = document.getElementById('logoutBtn');
 
 if (logoutBtn) {
@@ -465,6 +524,7 @@ if (logoutBtn) {
 // LOAD BORROWED BOOKS
 // ============================
 
+// Students receive their own records; staff can view the library-wide list.
 const borrowedBooksContainer =
     document.getElementById('borrowedBooksContainer');
 
@@ -649,6 +709,7 @@ if (borrowedBooksContainer) {
 // EMAIL VERIFICATION
 // ============================
 
+// Verify the registration code and let the user request a replacement if needed.
 const emailVerificationForm =
     document.getElementById(
         'emailVerificationForm'
@@ -889,6 +950,7 @@ if (emailVerificationForm) {
    BORROW BOOK BUTTONS
 ============================== */
 
+// Update the selected book's borrowing record and refresh the button state.
 const borrowButtons = document.querySelectorAll('.borrow-btn');
 
 borrowButtons.forEach(button => {

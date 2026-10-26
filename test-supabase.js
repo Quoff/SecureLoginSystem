@@ -12,6 +12,7 @@ const pool = new Pool({
     connectionTimeoutMillis: 10000
 });
 
+// Confirm the database connection and show which database answered.
 async function testConnection() {
     try {
         const result = await pool.query(

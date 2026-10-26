@@ -30,8 +30,28 @@
             <div><h1>Manage Users</h1><p>Review accounts and assign library roles.</p></div>
         </header>
         <p id="usersMessage" class="page-message" role="status" aria-live="polite"></p>
+        <section class="content-card admin-password-card" aria-labelledby="adminPasswordTitle">
+            <div class="section-header"><div><h2 id="adminPasswordTitle">Update your password</h2><p>Change your own admin password. Other signed-in sessions will be ended.</p></div></div>
+            <form id="adminPasswordForm" class="admin-password-form">
+                <label for="currentAdminPassword">Current password</label>
+                <input id="currentAdminPassword" name="current_password" type="password" autocomplete="current-password" required>
+                <label for="newAdminPassword">New password <span>(12–128 characters)</span></label>
+                <input id="newAdminPassword" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <label for="confirmAdminPassword">Confirm new password</label>
+                <input id="confirmAdminPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <button class="primary-btn" type="submit">Update password</button>
+                <p id="passwordMessage" class="page-message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+        <!-- User accounts are loaded from the admin API into this table. -->
         <section class="content-card">
-            <div class="section-header"><h2>Accounts</h2><span id="usersCount"></span></div>
+            <div class="section-header">
+                <div><h2>Accounts</h2><span id="usersCount"></span></div>
+                <div class="users-search">
+                    <label for="userSearch">Search accounts</label>
+                    <input id="userSearch" class="search-input" type="search" placeholder="Name, email, or role" autocomplete="off">
+                </div>
+            </div>
             <div class="table-container">
                 <table>
                     <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Two-factor</th><th>Joined</th><th>Action</th></tr></thead>

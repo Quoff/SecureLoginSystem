@@ -19,6 +19,7 @@ const rl = readline.createInterface({
     output: process.stdout
 });
 
+// Ask for account details without printing the password back to the terminal.
 async function ask(question) {
     return new Promise(resolve => {
         rl.question(question, resolve);
@@ -27,6 +28,7 @@ async function ask(question) {
 
 async function test() {
     try {
+        // Find the account, then compare the entered password with its saved hash.
         const email = (await ask('Account email: ')).trim().toLowerCase();
         const password = await ask('Enter the account password: ');
 
