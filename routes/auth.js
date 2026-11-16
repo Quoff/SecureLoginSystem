@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const {
     hashSaltPassword,
     hashPepperPassword,
+    createPasswordSalt,
     isValidPassword,
     verifySaltPassword,
     verifyPepperPassword,
@@ -36,7 +37,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
     let client;
     try {
         const currentResult = await pool.query(
-            `SELECT password_hash, salt_password_hash, pepper_password_hash
+            `SELECT password_hash, password_salt, salt_password_hash, pepper_password_hash
              FROM users WHERE user_id = $1`,
             [req.session.user_id]
         );
@@ -48,7 +49,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
         let valid = false;
         if (stored.salt_password_hash && stored.pepper_password_hash) {
             const [saltOk, pepperOk] = await Promise.all([
-                verifySaltPassword(currentPassword, stored.salt_password_hash),
+                verifySaltPassword(currentPassword, stored.salt_password_hash, stored.password_salt),
                 verifyPepperPassword(currentPassword, stored.pepper_password_hash)
             ]);
             valid = saltOk && pepperOk;
@@ -57,8 +58,9 @@ router.post('/change-password', requireAuth, async (req, res) => {
         }
         if (!valid) return res.status(401).json({ message: 'Current password is incorrect' });
 
+        const passwordSalt = createPasswordSalt();
         const [saltHash, pepperHash] = await Promise.all([
-            hashSaltPassword(newPassword),
+            hashSaltPassword(newPassword, passwordSalt),
             hashPepperPassword(newPassword)
         ]);
 
@@ -66,12 +68,13 @@ router.post('/change-password', requireAuth, async (req, res) => {
         await client.query('BEGIN');
         const updated = await client.query(
             `UPDATE users
-             SET password_hash = $1, salt_password_hash = $2, pepper_password_hash = $1
-             WHERE user_id = $3
-               AND password_hash IS NOT DISTINCT FROM $4
-               AND salt_password_hash IS NOT DISTINCT FROM $5
-               AND pepper_password_hash IS NOT DISTINCT FROM $6`,
-            [pepperHash, saltHash, req.session.user_id, stored.password_hash, stored.salt_password_hash, stored.pepper_password_hash]
+             SET password_hash = $1, password_salt = $2, salt_password_hash = $3, pepper_password_hash = $1
+             WHERE user_id = $4
+               AND password_hash IS NOT DISTINCT FROM $5
+               AND password_salt IS NOT DISTINCT FROM $6
+               AND salt_password_hash IS NOT DISTINCT FROM $7
+               AND pepper_password_hash IS NOT DISTINCT FROM $8`,
+            [pepperHash, passwordSalt, saltHash, req.session.user_id, stored.password_hash, stored.password_salt, stored.salt_password_hash, stored.pepper_password_hash]
         );
         if (updated.rowCount !== 1) {
             await client.query('ROLLBACK');
@@ -104,7 +107,8 @@ const buildDebugOtpResponse = (message, code, extra = {}) => ({
 });
 
 async function migrateLegacyPassword(userId, legacyHash, password) {
-    const saltPasswordHash = await hashSaltPassword(password);
+    const passwordSalt = createPasswordSalt();
+    const saltPasswordHash = await hashSaltPassword(password, passwordSalt);
     const pepperPasswordHash = await hashPepperPassword(password);
     const client = await pool.connect();
 
@@ -113,13 +117,14 @@ async function migrateLegacyPassword(userId, legacyHash, password) {
 
         const result = await client.query(
             `UPDATE users
-             SET salt_password_hash = $1,
-                 pepper_password_hash = $2
-             WHERE user_id = $3
-             AND password_hash = $4
+             SET password_salt = $1,
+                 salt_password_hash = $2,
+                 pepper_password_hash = $3
+             WHERE user_id = $4
+             AND password_hash = $5
              AND salt_password_hash IS NULL
              AND pepper_password_hash IS NULL`,
-            [saltPasswordHash, pepperPasswordHash, userId, legacyHash]
+            [passwordSalt, saltPasswordHash, pepperPasswordHash, userId, legacyHash]
         );
 
         await client.query('COMMIT');
@@ -188,7 +193,8 @@ router.post('/register', async (req, res) => {
         }
 
         // Store two independent encoded Argon2id hashes, never the original password.
-        const saltPasswordHash = await hashSaltPassword(password);
+        const passwordSalt = createPasswordSalt();
+        const saltPasswordHash = await hashSaltPassword(password, passwordSalt);
         const pepperPasswordHash = await hashPepperPassword(password);
 
         const client = await pool.connect();
@@ -201,15 +207,15 @@ router.post('/register', async (req, res) => {
             // Keep user creation and its verification code atomic.
             const userResult = await client.query(
                 `INSERT INTO users
-                 (full_name, email, password_hash, salt_password_hash, pepper_password_hash)
-                 VALUES ($1, $2, $3, $4, $5)
+                 (full_name, email, password_hash, password_salt, salt_password_hash, pepper_password_hash)
+                 VALUES ($1, $2, $3, $4, $5, $3)
                  RETURNING user_id, full_name, email, role`,
                 [
                     full_name.trim(),
                     normalizedEmail,
                     pepperPasswordHash,
-                    saltPasswordHash,
-                    pepperPasswordHash
+                    passwordSalt,
+                    saltPasswordHash
                 ]
             );
 
@@ -288,7 +294,7 @@ router.post('/login', async (req, res) => {
 
         // Find user
         const result = await pool.query(
-            `SELECT user_id, full_name, email, password_hash,
+            `SELECT user_id, full_name, email, password_hash, password_salt,
                     salt_password_hash, pepper_password_hash,
                     email_verified_at, role
              FROM users
@@ -310,7 +316,7 @@ router.post('/login', async (req, res) => {
         if (user.salt_password_hash && user.pepper_password_hash) {
             try {
                 const [saltPasswordCorrect, pepperPasswordCorrect] = await Promise.all([
-                    verifySaltPassword(password, user.salt_password_hash),
+                    verifySaltPassword(password, user.salt_password_hash, user.password_salt),
                     verifyPepperPassword(password, user.pepper_password_hash)
                 ]);
 

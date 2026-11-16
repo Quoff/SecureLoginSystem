@@ -451,6 +451,7 @@ if (userName) {
             if (user.role === 'admin') {
                 document.getElementById('adminUsersLink').classList.remove('hidden');
                 document.getElementById('adminBackupLink').classList.remove('hidden');
+                document.getElementById('adminPasswordSecurityLink').classList.remove('hidden');
             }
 
             const statsResponse = await fetch('/dashboard/', { credentials: 'include' });

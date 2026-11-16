@@ -1,9 +1,39 @@
 const express = require('express');
+const { createHash } = require('crypto');
 const { requireRole } = require('../middleware/authMiddleware');
 const pool = require('../config/database');
 const { safeLogError } = require('../utils/safeLog');
 
 const router = express.Router();
+
+router.get('/password-security', requireRole('admin'), async (req, res) => {
+    try {
+        const result = await pool.query(
+            `SELECT user_id, email, password_salt, salt_password_hash, pepper_password_hash
+             FROM users
+             WHERE password_salt IS NOT NULL
+                OR salt_password_hash IS NOT NULL
+                OR pepper_password_hash IS NOT NULL
+             ORDER BY user_id`
+        );
+
+        res.json({
+            pepper_hash: createHash('sha256').update(process.env.PASSWORD_PEPPER || '', 'utf8').digest('hex'),
+            pepper_hash_algorithm: 'SHA-256',
+            password_hash_algorithm: 'Argon2id',
+            salts: result.rows.map((user) => ({
+                user_id: user.user_id,
+                email: user.email,
+                salt: user.password_salt || 'Unavailable',
+                salt_password_hash: user.salt_password_hash || 'Unavailable',
+                pepper_password_hash: user.pepper_password_hash || 'Unavailable'
+            }))
+        });
+    } catch (error) {
+        safeLogError('PASSWORD SECURITY ERROR', error);
+        res.status(500).json({ message: 'Could not retrieve password security information' });
+    }
+});
 
 
 // ==============================

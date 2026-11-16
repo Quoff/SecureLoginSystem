@@ -1,3 +1,4 @@
+const { randomBytes } = require('crypto');
 const argon2 = require('argon2');
 
 const ARGON2_OPTIONS = Object.freeze({
@@ -28,22 +29,26 @@ function getPasswordPepper() {
     return pepper;
 }
 
-// Hash a password with explicit Argon2id settings and an Argon2-generated salt.
-async function hashSaltPassword(password) {
-    return argon2.hash(password, ARGON2_OPTIONS);
+function createPasswordSalt() {
+    return randomBytes(16).toString('hex');
 }
 
-// Hash password + pepper with a separate Argon2-generated salt.
+// Hash the explicit application-salt + password input with Argon2id.
+async function hashSaltPassword(password, passwordSalt) {
+    return argon2.hash(`${passwordSalt || ''}${password}`, ARGON2_OPTIONS);
+}
+
+// Hash the explicit server-pepper + password input with a separate Argon2id hash.
 async function hashPepperPassword(password) {
-    return argon2.hash(password + getPasswordPepper(), ARGON2_OPTIONS);
+    return argon2.hash(`${getPasswordPepper()}${password}`, ARGON2_OPTIONS);
 }
 
-async function verifySaltPassword(password, passwordHash) {
-    return argon2.verify(passwordHash, password);
+async function verifySaltPassword(password, passwordHash, passwordSalt) {
+    return argon2.verify(passwordHash, `${passwordSalt || ''}${password}`);
 }
 
 async function verifyPepperPassword(password, passwordHash) {
-    return argon2.verify(passwordHash, password + getPasswordPepper());
+    return argon2.verify(passwordHash, `${getPasswordPepper()}${password}`);
 }
 
 // Legacy helper retained for existing callers and password_hash compatibility.
@@ -60,6 +65,7 @@ module.exports = {
     MIN_PASSWORD_LENGTH,
     MAX_PASSWORD_LENGTH,
     isValidPassword,
+    createPasswordSalt,
     hashSaltPassword,
     hashPepperPassword,
     verifySaltPassword,
