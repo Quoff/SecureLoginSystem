@@ -33,6 +33,11 @@ function createPasswordSalt() {
     return randomBytes(16).toString('hex');
 }
 
+function isValidPasswordSalt(passwordSalt) {
+    return typeof passwordSalt === 'string'
+        && /^[0-9a-f]{32}$/.test(passwordSalt);
+}
+
 // Hash the explicit application-salt + password input with Argon2id.
 async function hashSaltPassword(password, passwordSalt) {
     return argon2.hash(`${passwordSalt || ''}${password}`, ARGON2_OPTIONS);
@@ -66,6 +71,7 @@ module.exports = {
     MAX_PASSWORD_LENGTH,
     isValidPassword,
     createPasswordSalt,
+    isValidPasswordSalt,
     hashSaltPassword,
     hashPepperPassword,
     verifySaltPassword,

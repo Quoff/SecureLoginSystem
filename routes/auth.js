@@ -4,6 +4,7 @@ const {
     hashSaltPassword,
     hashPepperPassword,
     createPasswordSalt,
+    isValidPasswordSalt,
     isValidPassword,
     verifySaltPassword,
     verifyPepperPassword,
@@ -315,12 +316,31 @@ router.post('/login', async (req, res) => {
 
         if (user.salt_password_hash && user.pepper_password_hash) {
             try {
-                const [saltPasswordCorrect, pepperPasswordCorrect] = await Promise.all([
-                    verifySaltPassword(password, user.salt_password_hash, user.password_salt),
-                    verifyPepperPassword(password, user.pepper_password_hash)
-                ]);
+                const pepperPasswordCorrect = await verifyPepperPassword(password, user.pepper_password_hash);
+                const hasValidApplicationSalt = isValidPasswordSalt(user.password_salt);
 
-                passwordCorrect = saltPasswordCorrect && pepperPasswordCorrect;
+                if (pepperPasswordCorrect && !hasValidApplicationSalt) {
+                    const passwordSalt = createPasswordSalt();
+                    const saltPasswordHash = await hashSaltPassword(password, passwordSalt);
+                    const repaired = await pool.query(
+                        `UPDATE users
+                         SET password_salt = $1,
+                             salt_password_hash = $2
+                         WHERE user_id = $3
+                           AND password_hash IS NOT DISTINCT FROM $4
+                           AND password_salt IS NOT DISTINCT FROM $5
+                           AND salt_password_hash IS NOT DISTINCT FROM $6
+                           AND pepper_password_hash IS NOT DISTINCT FROM $7`,
+                        [passwordSalt, saltPasswordHash, user.user_id, user.password_hash, user.password_salt, user.salt_password_hash, user.pepper_password_hash]
+                    );
+                    passwordCorrect = repaired.rowCount === 1;
+                } else if (pepperPasswordCorrect) {
+                    passwordCorrect = await verifySaltPassword(
+                        password,
+                        user.salt_password_hash,
+                        user.password_salt
+                    );
+                }
             } catch (error) {
                 passwordCorrect = false;
             }
