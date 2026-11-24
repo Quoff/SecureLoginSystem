@@ -218,9 +218,6 @@ if (bookGrid) {
         }
 
         currentRole = session.user.role;
-        if (currentRole === 'admin') {
-            document.getElementById('adminUsersLink').classList.remove('hidden');
-        }
         try {
             await loadCategories();
         } catch (error) {
