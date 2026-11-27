@@ -1,7 +1,30 @@
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 const BACKUP_DATABASE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 const DEFAULT_SUBPROCESS_TIMEOUT_MS = 120000;
+
+async function getBackupMetadata(filePath) {
+    const stat = await fs.promises.stat(filePath);
+
+    if (!stat.isFile() || stat.size <= 0) {
+        throw new Error('Backup archive is missing or empty');
+    }
+
+    const hash = createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+
+    for await (const chunk of stream) {
+        hash.update(chunk);
+    }
+
+    return {
+        file_name: path.basename(filePath),
+        size_bytes: stat.size,
+        created_at: stat.mtime.toISOString(),
+        sha256: hash.digest('hex')
+    };
+}
 
 function connectionConfig(env) {
     if (String(env.DATABASE_URL || '').trim()) {
@@ -190,7 +213,7 @@ async function uploadBackup({
 }) {
     await execFileAsync(
         rclonePath,
-        ['copy', backupPath, remote, '--log-level', 'ERROR'],
+        ['copyto', backupPath, remote, '--immutable', '--log-level', 'ERROR'],
         {
             timeout: subprocessTimeoutMs,
             killSignal: 'SIGTERM',
@@ -200,11 +223,54 @@ async function uploadBackup({
     );
 }
 
+async function verifyRemoteBackup({
+    execFileAsync,
+    rclonePath,
+    remotePath,
+    localMetadata,
+    tempRoot,
+    subprocessTimeoutMs = DEFAULT_SUBPROCESS_TIMEOUT_MS,
+    signal
+}) {
+    const tempDir = await fs.promises.mkdtemp(
+        path.join(tempRoot, '.secure-login-remote-')
+    );
+    const remoteCopy = path.join(tempDir, localMetadata.file_name);
+
+    try {
+        await execFileAsync(
+            rclonePath,
+            ['copyto', remotePath, remoteCopy, '--log-level', 'ERROR'],
+            {
+                timeout: subprocessTimeoutMs,
+                killSignal: 'SIGTERM',
+                windowsHide: true,
+                ...(signal ? { signal } : {})
+            }
+        );
+
+        const remoteMetadata = await getBackupMetadata(remoteCopy);
+
+        if (
+            remoteMetadata.size_bytes !== localMetadata.size_bytes
+            || remoteMetadata.sha256 !== localMetadata.sha256
+        ) {
+            throw new Error('Uploaded backup failed integrity verification');
+        }
+
+        return remoteMetadata;
+    } finally {
+        await fs.promises.rm(tempDir, { recursive: true, force: true });
+    }
+}
+
 module.exports = {
     createValidatedBackup,
     connectionConfig,
+    getBackupMetadata,
     isValidBackupDatabaseName,
     isValidBackupConfirmation,
     requireBackupConfig,
-    uploadBackup
+    uploadBackup,
+    verifyRemoteBackup
 };

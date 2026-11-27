@@ -122,6 +122,7 @@
                 <button
                     id="localBackupBtn"
                     class="primary-btn"
+                    type="button"
                 >
                     Create Local Backup
                 </button>
@@ -149,6 +150,7 @@
                 <button
                     id="cloudBackupBtn"
                     class="primary-btn"
+                    type="button"
                 >
                     Cloud Backup
                 </button>
@@ -160,6 +162,17 @@
             </div>
 
         </section>
+
+        <dl id="backupDetails" class="backup-note" hidden>
+            <dt>File</dt>
+            <dd id="backupFileName"></dd>
+            <dt>Size</dt>
+            <dd id="backupSize"></dd>
+            <dt>Timestamp</dt>
+            <dd id="backupTimestamp"></dd>
+            <dt>SHA-256</dt>
+            <dd id="backupSha256"></dd>
+        </dl>
 
 
         <section class="content-card">

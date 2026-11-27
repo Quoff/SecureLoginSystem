@@ -397,7 +397,7 @@ describe('validated backup operations', () => {
         })).rejects.toThrow('cloud upload failed');
         expect(execFileAsync).toHaveBeenCalledWith(
             'rclone',
-            ['copy', 'valid-backup', 'approved-remote', '--log-level', 'ERROR'],
+            ['copyto', 'valid-backup', 'approved-remote', '--immutable', '--log-level', 'ERROR'],
             expect.objectContaining({ timeout: 120000, windowsHide: true })
         );
     });

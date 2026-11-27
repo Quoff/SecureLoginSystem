@@ -16,127 +16,113 @@ const backupProgressBar =
 const backupProgressLabel =
     document.getElementById('backupProgressLabel');
 
+const backupDetails =
+    document.getElementById('backupDetails');
+
+const backupFileName =
+    document.getElementById('backupFileName');
+
+const backupSize =
+    document.getElementById('backupSize');
+
+const backupTimestamp =
+    document.getElementById('backupTimestamp');
+
+const backupSha256 =
+    document.getElementById('backupSha256');
+
+let backupOperationActive = false;
+
+function setBackupButtonsDisabled(disabled) {
+    if (localBackupBtn) localBackupBtn.disabled = disabled;
+    if (cloudBackupBtn) cloudBackupBtn.disabled = disabled;
+}
+
+function renderBackupDetails(backup) {
+    if (!backupDetails || !backup) return;
+
+    backupFileName.textContent = backup.file_name || 'Unavailable';
+    backupSize.textContent = Number.isFinite(backup.size_bytes)
+        ? `${backup.size_bytes} bytes`
+        : 'Unavailable';
+    backupTimestamp.textContent = backup.created_at || 'Unavailable';
+    backupSha256.textContent = backup.sha256 || 'Unavailable';
+    backupDetails.hidden = false;
+}
+
+async function readBackupResponse(response) {
+    const text = await response.text();
+    let data;
+
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        throw new Error('The backup server returned an invalid response');
+    }
+
+    if (!response.ok) {
+        throw new Error(data.message || 'Backup failed');
+    }
+
+    return data;
+}
+
+async function runBackup({ button, endpoint, busyText, successText }) {
+    if (backupOperationActive) return;
+    backupOperationActive = true;
+    setBackupButtonsDisabled(true);
+    button.textContent = busyText;
+    backupMessage.textContent = 'Creating database backup...';
+    backupMessage.style.color = '#53633d';
+    backupDetails.hidden = true;
+    backupProgress.hidden = false;
+    backupProgressBar.removeAttribute('value');
+    backupProgressLabel.textContent = busyText;
+
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'include'
+        });
+        const data = await readBackupResponse(response);
+
+        renderBackupDetails(data.backup);
+        backupMessage.textContent = `${data.message}: ${data.backup.file_name}`;
+        backupMessage.style.color = '#53633d';
+        backupProgressBar.max = 100;
+        backupProgressBar.value = 100;
+        backupProgressLabel.textContent = successText;
+        button.textContent = successText;
+    } catch (error) {
+        console.error('BACKUP ERROR:', error);
+        backupMessage.textContent = error.message || 'Could not complete backup';
+        backupMessage.style.color = '#b42318';
+        backupProgress.hidden = true;
+        button.textContent = button === localBackupBtn
+            ? 'Create Local Backup'
+            : 'Cloud Backup';
+    } finally {
+        backupOperationActive = false;
+        setBackupButtonsDisabled(false);
+    }
+}
+
 
 // Run a local database dump when an administrator clicks the backup button.
 if (localBackupBtn) {
-
-    localBackupBtn.addEventListener(
-        'click',
-        async function () {
-
-            localBackupBtn.disabled = true;
-
-            localBackupBtn.textContent =
-                'Creating Backup...';
-
-            backupMessage.textContent =
-                'Creating database backup...';
-
-            backupMessage.style.color =
-                '#53633d';
-
-            backupProgress.hidden = false;
-            backupProgressBar.removeAttribute('value');
-            backupProgressLabel.textContent = 'Creating and validating backup...';
-
-            try {
-
-                const response = await fetch(
-                    '/admin-backup/local',
-                    {
-                        method: 'POST',
-                        credentials: 'include'
-                    }
-                );
-
-                const data =
-                    await response.json();
-
-                if (!response.ok) {
-
-                    backupMessage.textContent =
-                        data.message ||
-                        'Backup failed';
-
-                    backupMessage.style.color =
-                        '#b42318';
-
-                    backupProgress.hidden = true;
-
-                    localBackupBtn.disabled = false;
-
-                    localBackupBtn.textContent =
-                        'Create Local Backup';
-
-                    return;
-                }
-
-                backupMessage.textContent =
-                    `${data.message}: ${data.backup.file_name}`;
-
-                backupMessage.style.color =
-                    '#53633d';
-
-                backupProgressBar.max = 100;
-                backupProgressBar.value = 100;
-                backupProgressLabel.textContent = 'Backup complete';
-
-                localBackupBtn.textContent =
-                    'Backup Created';
-
-            } catch (error) {
-
-                console.error(
-                    'BACKUP ERROR:',
-                    error
-                );
-
-                backupMessage.textContent =
-                    'Could not connect to the server.';
-
-                backupMessage.style.color =
-                    '#b42318';
-
-                backupProgress.hidden = true;
-
-                localBackupBtn.disabled = false;
-
-                localBackupBtn.textContent =
-                    'Create Local Backup';
-            }
-        }
-    );
+    localBackupBtn.addEventListener('click', () => runBackup({
+        button: localBackupBtn,
+        endpoint: '/admin-backup/local',
+        busyText: 'Creating Backup...',
+        successText: 'Backup Created'
+    }));
 }
 
 if (cloudBackupBtn) {
-    cloudBackupBtn.addEventListener('click', async function () {
-        cloudBackupBtn.disabled = true;
-        cloudBackupBtn.textContent = 'Uploading Backup...';
-        backupMessage.textContent = 'Creating and uploading cloud backup...';
-        backupMessage.style.color = '#53633d';
-        backupProgress.hidden = false;
-        backupProgressBar.removeAttribute('value');
-        backupProgressLabel.textContent = 'Creating and uploading backup...';
-
-        try {
-            const response = await fetch('/admin-backup/cloud', {
-                method: 'POST',
-                credentials: 'include'
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.message || 'Cloud backup failed');
-
-            backupMessage.textContent = `${data.message}: ${data.backup.file_name}`;
-            backupProgressBar.max = 100;
-            backupProgressBar.value = 100;
-            backupProgressLabel.textContent = 'Cloud backup complete';
-            cloudBackupBtn.textContent = 'Backup Uploaded';
-        } catch (error) {
-            backupMessage.textContent = error.message || 'Cloud backup failed';
-            backupMessage.style.color = '#b42318';
-            backupProgress.hidden = true;
-            cloudBackupBtn.disabled = false;
-            cloudBackupBtn.textContent = 'Cloud Backup';
-        }
-    });
+    cloudBackupBtn.addEventListener('click', () => runBackup({
+        button: cloudBackupBtn,
+        endpoint: '/admin-backup/cloud',
+        busyText: 'Uploading Backup...',
+        successText: 'Backup Uploaded'
+    }));
 }
