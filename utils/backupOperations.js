@@ -196,7 +196,7 @@ async function createValidatedBackup({
             if (hasSameFileIdentity(stagingIdentity, currentIdentity)) {
                 await fsPromises.rm(stagingPath, { force: true });
             }
-            await fsPromises.rm(tempDir, { force: true });
+            await fsPromises.rm(tempDir, { force: true, recursive: true });
         } catch (cleanupError) {
             if (!originalError) throw cleanupError;
         }

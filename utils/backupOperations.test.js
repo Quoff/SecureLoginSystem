@@ -48,7 +48,7 @@ function expectStagingCleanup(fsPromises) {
     );
     expect(fsPromises.rm).toHaveBeenCalledWith(
         'backup-dir/.secure-login-backup-test',
-        { force: true }
+        { force: true, recursive: true }
     );
 }
 
@@ -364,7 +364,7 @@ describe('validated backup operations', () => {
         );
         expect(fsPromises.rm).toHaveBeenCalledWith(
             'backup-dir/.secure-login-backup-test',
-            { force: true }
+            { force: true, recursive: true }
         );
     });
 
