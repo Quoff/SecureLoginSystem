@@ -7,14 +7,28 @@ const {
     hashSaltPassword,
     hashPepperPassword,
     verifySaltPassword,
-    verifyPepperPassword
+    verifyPepperPassword,
+    verifyPassword
 } = require('./password');
+
+const TEST_PEPPER = 'controlled-test-pepper';
+const TEST_PASSWORD = 'controlled test password';
+const TEST_HASH_OPTIONS = {
+    ...ARGON2_OPTIONS,
+    memoryCost: 1024,
+    timeCost: 1,
+    parallelism: 1
+};
+
+async function createTestHash(value) {
+    return argon2.hash(value, TEST_HASH_OPTIONS);
+}
 
 describe('dual password hashing', () => {
     const password = 'correct horse battery staple';
 
     beforeEach(() => {
-        process.env.PASSWORD_PEPPER = 'test-only-pepper';
+        process.env.PASSWORD_PEPPER = TEST_PEPPER;
     });
 
     afterEach(() => {
@@ -58,6 +72,39 @@ describe('dual password hashing', () => {
         await expect(hashPepperPassword(password)).rejects.toThrow(
             'PASSWORD_PEPPER is not configured'
         );
+    });
+
+    test('verifies a legacy password-plus-pepper hash', async () => {
+        const legacyHash = await createTestHash(`${TEST_PASSWORD}${TEST_PEPPER}`);
+
+        await expect(verifyPassword(TEST_PASSWORD, legacyHash)).resolves.toBe(true);
+    });
+
+    test('rejects an incorrect legacy password', async () => {
+        const legacyHash = await createTestHash(`${TEST_PASSWORD}${TEST_PEPPER}`);
+
+        await expect(verifyPassword('incorrect controlled password', legacyHash)).resolves.toBe(false);
+    });
+
+    test('rejects a legacy password hash made with a different pepper', async () => {
+        const legacyHash = await createTestHash(`${TEST_PASSWORD}different-controlled-pepper`);
+
+        await expect(verifyPassword(TEST_PASSWORD, legacyHash)).resolves.toBe(false);
+    });
+
+    test('requires PASSWORD_PEPPER to verify legacy hashes', async () => {
+        const legacyHash = await createTestHash(`${TEST_PASSWORD}${TEST_PEPPER}`);
+        delete process.env.PASSWORD_PEPPER;
+
+        await expect(verifyPassword(TEST_PASSWORD, legacyHash)).rejects.toThrow(
+            'PASSWORD_PEPPER is not configured'
+        );
+    });
+
+    test('verifies hashes created with the current pepper-plus-password format', async () => {
+        const currentHash = await createTestHash(`${TEST_PEPPER}${TEST_PASSWORD}`);
+
+        await expect(verifyPepperPassword(TEST_PASSWORD, currentHash)).resolves.toBe(true);
     });
 
     test('fails pepper verification when the stored value is invalid', async () => {

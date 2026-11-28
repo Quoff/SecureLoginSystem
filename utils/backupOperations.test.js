@@ -48,7 +48,7 @@ function expectStagingCleanup(fsPromises) {
     );
     expect(fsPromises.rm).toHaveBeenCalledWith(
         'backup-dir/.secure-login-backup-test',
-        { force: true }
+        { force: true, recursive: true }
     );
 }
 
@@ -364,7 +364,7 @@ describe('validated backup operations', () => {
         );
         expect(fsPromises.rm).toHaveBeenCalledWith(
             'backup-dir/.secure-login-backup-test',
-            { force: true }
+            { force: true, recursive: true }
         );
     });
 
@@ -397,7 +397,7 @@ describe('validated backup operations', () => {
         })).rejects.toThrow('cloud upload failed');
         expect(execFileAsync).toHaveBeenCalledWith(
             'rclone',
-            ['copy', 'valid-backup', 'approved-remote', '--log-level', 'ERROR'],
+            ['copyto', 'valid-backup', 'approved-remote', '--immutable', '--log-level', 'ERROR'],
             expect.objectContaining({ timeout: 120000, windowsHide: true })
         );
     });

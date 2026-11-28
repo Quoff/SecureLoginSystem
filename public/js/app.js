@@ -9,6 +9,224 @@ window.escapeHTML = function (value) {
     })[character]);
 };
 
+// Keep authenticated-page navigation in one shared, role-aware implementation.
+const dashboardLayout = document.querySelector('.dashboard-layout');
+
+if (dashboardLayout) {
+    const sidebar = dashboardLayout.querySelector('.sidebar');
+    const header = dashboardLayout.querySelector('.dashboard-header');
+    const main = dashboardLayout.querySelector('.dashboard-main');
+    let sidebarToggle = document.getElementById('sidebarToggle');
+    const mobileNavigation = window.matchMedia('(max-width: 800px)');
+
+    if (sidebar && header && main) {
+        sidebar.id = 'dashboardSidebar';
+        sidebar.setAttribute('aria-label', 'Library navigation');
+        let navigation = sidebar.querySelector('nav');
+        if (!navigation) {
+            navigation = document.createElement('nav');
+            sidebar.appendChild(navigation);
+        }
+        navigation.id = 'mainNavigation';
+        navigation.setAttribute('aria-label', 'Main navigation');
+        navigation.setAttribute('aria-busy', 'true');
+        navigation.inert = true;
+
+        if (!sidebarToggle) {
+            sidebarToggle = document.createElement('button');
+            sidebarToggle.id = 'sidebarToggle';
+            sidebarToggle.className = 'sidebar-toggle';
+            sidebarToggle.type = 'button';
+            const headerContent = header.querySelector(':scope > div:first-child') || header;
+            headerContent.insertBefore(sidebarToggle, headerContent.firstChild);
+        }
+        sidebarToggle.setAttribute('aria-controls', sidebar.id);
+        sidebarToggle.setAttribute('aria-expanded', 'false');
+        sidebarToggle.setAttribute('aria-label', 'Collapse navigation');
+        sidebarToggle.innerHTML = '<span class="hamburger-icon" aria-hidden="true"><span></span><span></span><span></span></span><span class="sr-only">Collapse navigation</span>';
+
+        let closeButton = sidebar.querySelector('.sidebar-close');
+        if (!closeButton) {
+            closeButton = document.createElement('button');
+            closeButton.className = 'sidebar-close';
+            closeButton.type = 'button';
+            closeButton.setAttribute('aria-label', 'Close navigation');
+            closeButton.innerHTML = '<span aria-hidden="true">&times;</span>';
+            sidebar.insertBefore(closeButton, navigation);
+        }
+        closeButton.setAttribute('aria-controls', sidebar.id);
+
+        let backdrop = dashboardLayout.querySelector('.sidebar-backdrop');
+        if (!backdrop) {
+            backdrop = document.createElement('button');
+            backdrop.type = 'button';
+            backdrop.className = 'sidebar-backdrop';
+            backdrop.setAttribute('aria-label', 'Close navigation');
+            backdrop.setAttribute('aria-controls', sidebar.id);
+            dashboardLayout.appendChild(backdrop);
+        }
+
+        const logoutButton = sidebar.querySelector('#logoutBtn') || document.getElementById('logoutBtn');
+        let sidebarFooter = sidebar.querySelector('.sidebar-footer');
+        if (!sidebarFooter) {
+            sidebarFooter = document.createElement('div');
+            sidebarFooter.className = 'sidebar-footer';
+            const profile = document.createElement('div');
+            profile.className = 'sidebar-profile';
+            profile.innerHTML = '<span class="sidebar-avatar" aria-hidden="true">U</span><span class="sidebar-profile-copy"><strong class="sidebar-profile-name">Library member</strong><span class="sidebar-profile-role">Account</span></span>';
+            sidebarFooter.appendChild(profile);
+            if (logoutButton) sidebarFooter.appendChild(logoutButton);
+            sidebar.appendChild(sidebarFooter);
+        }
+
+        const icons = {
+            dashboard: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+            books: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 6h8"/>',
+            borrowing: '<path d="M4 5h16M4 12h16M4 19h10"/><circle cx="18" cy="19" r="3"/>',
+            account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+            users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
+            backup: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
+            security: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>'
+        };
+        const routeGroups = {
+            student: [
+                { label: 'Library', links: [['dashboard.html', 'Dashboard', 'dashboard'], ['books.html', 'Books', 'books'], ['borrowed.html', 'My Borrowing', 'borrowing']] },
+                { label: 'Your account', links: [['account.html', 'Account', 'account']] }
+            ],
+            librarian: [
+                { label: 'Library', links: [['dashboard.html', 'Dashboard', 'dashboard'], ['books.html', 'Books', 'books'], ['borrowed.html', 'Circulation', 'borrowing']] },
+                { label: 'Your account', links: [['account.html', 'Account', 'account']] }
+            ],
+            admin: [
+                { label: 'Library', links: [['dashboard.html', 'Dashboard', 'dashboard'], ['books.html', 'Books', 'books'], ['borrowed.html', 'Circulation', 'borrowing']] },
+                { label: 'Your account', links: [['account.html', 'Account', 'account']] },
+                { label: 'Administration', links: [['admin-users.html', 'Manage Users', 'users'], ['admin-backup.html', 'Backups', 'backup'], ['admin-password-security.html', 'Password Security', 'security']] }
+            ]
+        };
+
+        function renderNavigation(role) {
+            const groups = routeGroups[role];
+            if (!groups) return;
+            const currentPage = window.location.pathname.split('/').pop() || 'dashboard.html';
+            navigation.replaceChildren();
+            groups.forEach(group => {
+                const section = document.createElement('div');
+                section.className = 'sidebar-nav-group';
+                const heading = document.createElement('p');
+                heading.className = 'sidebar-group-label';
+                heading.textContent = group.label;
+                section.appendChild(heading);
+                group.links.forEach(([href, label, icon]) => {
+                    const link = document.createElement('a');
+                    link.href = href;
+                    link.className = 'sidebar-link';
+                    link.setAttribute('aria-label', label);
+                    if (href === currentPage) {
+                        link.classList.add('active');
+                        link.setAttribute('aria-current', 'page');
+                    }
+                    link.innerHTML = `<span class="sidebar-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false">${icons[icon]}</svg></span><span class="nav-label"></span>`;
+                    link.querySelector('.nav-label').textContent = label;
+                    section.appendChild(link);
+                });
+                navigation.appendChild(section);
+            });
+        }
+
+        function setDrawerOpen(open, returnFocus = true) {
+            const isMobile = mobileNavigation.matches;
+            if (!isMobile) {
+                dashboardLayout.classList.toggle('sidebar-collapsed', open);
+                sidebarToggle.setAttribute('aria-expanded', String(!open));
+                sidebarToggle.setAttribute('aria-label', open ? 'Expand navigation' : 'Collapse navigation');
+                sidebarToggle.querySelector('.sr-only').textContent = open ? 'Expand navigation' : 'Collapse navigation';
+                sidebar.inert = false;
+                main.inert = false;
+                return;
+            }
+
+            dashboardLayout.classList.toggle('drawer-open', open);
+            if (open) sidebar.setAttribute('aria-modal', 'true');
+            else sidebar.removeAttribute('aria-modal');
+            sidebar.setAttribute('role', open ? 'dialog' : 'complementary');
+            sidebarToggle.setAttribute('aria-expanded', String(open));
+            sidebarToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+            sidebarToggle.querySelector('.sr-only').textContent = open ? 'Close navigation' : 'Open navigation';
+            sidebar.inert = !open;
+            main.inert = open;
+            document.body.classList.toggle('navigation-open', open);
+            if (open) {
+                const focusCloseButton = () => {
+                    if (dashboardLayout.classList.contains('drawer-open')) closeButton.focus({ preventScroll: true });
+                };
+                closeButton.focus({ preventScroll: true });
+                sidebar.addEventListener('transitionend', event => {
+                    if (event.target === sidebar) focusCloseButton();
+                }, { once: true });
+                window.setTimeout(focusCloseButton, 220);
+            }
+            else if (returnFocus) sidebarToggle.focus();
+        }
+
+        sidebarToggle.addEventListener('click', () => {
+            if (mobileNavigation.matches) setDrawerOpen(!dashboardLayout.classList.contains('drawer-open'));
+            else setDrawerOpen(!dashboardLayout.classList.contains('sidebar-collapsed'));
+        });
+        closeButton.addEventListener('click', () => setDrawerOpen(false));
+        backdrop.addEventListener('click', () => setDrawerOpen(false));
+        navigation.addEventListener('click', event => {
+            if (event.target.closest('a') && mobileNavigation.matches) setDrawerOpen(false, false);
+        });
+        document.addEventListener('keydown', event => {
+            if (!dashboardLayout.classList.contains('drawer-open')) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setDrawerOpen(false);
+                return;
+            }
+            if (event.key === 'Tab') {
+                const focusable = [...sidebar.querySelectorAll('a[href], button:not([disabled])')]
+                    .filter(element => !element.closest('[inert]') && element.getClientRects().length);
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            }
+        });
+        mobileNavigation.addEventListener('change', event => {
+            dashboardLayout.classList.remove('drawer-open', 'sidebar-collapsed');
+            document.body.classList.remove('navigation-open');
+            sidebar.removeAttribute('aria-modal');
+            sidebar.setAttribute('role', 'complementary');
+            sidebar.inert = event.matches;
+            main.inert = false;
+            sidebarToggle.setAttribute('aria-expanded', 'false');
+            sidebarToggle.setAttribute('aria-label', event.matches ? 'Open navigation' : 'Collapse navigation');
+            sidebarToggle.querySelector('.sr-only').textContent = event.matches ? 'Open navigation' : 'Collapse navigation';
+        });
+        setDrawerOpen(false, false);
+
+        fetch('/auth/me', { credentials: 'include' })
+            .then(response => response.ok ? response.json() : null)
+            .then(data => {
+                if (!data?.user || !routeGroups[data.user.role]) return;
+                renderNavigation(data.user.role);
+                navigation.inert = false;
+                navigation.removeAttribute('aria-busy');
+                const name = data.user.full_name || 'Library member';
+                sidebar.querySelector('.sidebar-profile-name').textContent = name;
+                sidebar.querySelector('.sidebar-profile-role').textContent = data.user.role === 'admin' ? 'Administrator' : data.user.role === 'librarian' ? 'Librarian' : 'Student';
+                sidebar.querySelector('.sidebar-avatar').textContent = name.charAt(0).toUpperCase();
+            })
+            .catch(() => {});
+    }
+}
+
 // Add consistent browser navigation controls to authenticated pages.
 const dashboardHeader = document.querySelector('.dashboard-header');
 
@@ -434,25 +652,6 @@ if (userName) {
             document.getElementById('roleBadge').classList.add(`${user.role}-role-badge`);
             document.getElementById('breadcrumbRole').textContent = settings.badge;
             document.querySelector(`[data-role-view="${user.role}"]`).hidden = false;
-
-            const sidebar = document.getElementById('dashboardSidebar');
-            const sidebarToggle = document.getElementById('sidebarToggle');
-            sidebarToggle.addEventListener('click', () => {
-                const isOpen = sidebar.classList.toggle('is-open');
-                sidebarToggle.setAttribute('aria-expanded', String(isOpen));
-                sidebarToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
-            });
-
-            if (user.role === 'librarian' || user.role === 'admin') {
-                document.getElementById('borrowedLink').classList.add('hidden');
-                document.getElementById('circulationLink').classList.remove('hidden');
-            }
-
-            if (user.role === 'admin') {
-                document.getElementById('adminUsersLink').classList.remove('hidden');
-                document.getElementById('adminBackupLink').classList.remove('hidden');
-                document.getElementById('adminPasswordSecurityLink').classList.remove('hidden');
-            }
 
             const statsResponse = await fetch('/dashboard/', { credentials: 'include' });
             if (statsResponse.status === 401) {

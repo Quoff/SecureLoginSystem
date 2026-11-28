@@ -53,7 +53,15 @@ async function verifySaltPassword(password, passwordHash, passwordSalt) {
 }
 
 async function verifyPepperPassword(password, passwordHash) {
-    return argon2.verify(passwordHash, `${getPasswordPepper()}${password}`);
+    const pepper = getPasswordPepper();
+    const currentFormatMatches = await argon2.verify(passwordHash, `${pepper}${password}`);
+
+    if (currentFormatMatches) {
+        return true;
+    }
+
+    // Existing accounts may have been created before the pepper input order was corrected.
+    return argon2.verify(passwordHash, `${password}${pepper}`);
 }
 
 // Legacy helper retained for existing callers and password_hash compatibility.

@@ -1,0 +1,26 @@
+{
+  "database": {
+    "id": "supabase-production-project-ref",
+    "expectedHost": "db.project-ref.supabase.co",
+    "expectedPort": "5432",
+    "expectedName": "postgres",
+    "caFile": "C:\\Users\\BackupService\\DymoniteBackup\\supabase-ca.crt"
+  },
+  "databaseEnvFile": "C:\\Users\\BackupService\\DymoniteBackup\\database.env",
+  "storage": {
+    "root": "E:\\",
+    "expectedVolumeId": "REPLACE_WITH_INSPECTED_WINDOWS_VOLUME_ID",
+    "directory": "E:\\DymoniteLibraryBackups"
+  },
+  "paths": {
+    "pgBinDir": "C:\\Program Files\\PostgreSQL\\17\\bin",
+    "stagingDirectory": "C:\\Users\\BackupService\\AppData\\Local\\DymoniteLibraryBackup\\staging",
+    "keyFile": "C:\\Users\\BackupService\\AppData\\Roaming\\DymoniteLibraryBackup\\backup-key.dpapi",
+    "recoveryFile": "C:\\Users\\BackupService\\AppData\\Roaming\\DymoniteLibraryBackup\\backup-key.recovery.json",
+    "lockFile": "C:\\Users\\BackupService\\AppData\\Local\\DymoniteLibraryBackup\\worker.lock",
+    "logFile": "C:\\Users\\BackupService\\AppData\\Local\\DymoniteLibraryBackup\\worker.jsonl"
+  },
+  "retentionDays": 14,
+  "scheduleTime": "02:00",
+  "subprocessTimeoutMs": 120000
+}

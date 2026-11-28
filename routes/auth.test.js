@@ -81,7 +81,9 @@ async function attemptLogin(user, options) {
     if (options?.configure !== false) setupLoginQueries(user, options);
     const response = makeResponse();
 
-    await loginHandler({ body: { email: user.email, password: 'correct password' } }, response);
+    await loginHandler({
+        body: { email: user.email, password: options?.password || 'correct password' }
+    }, response);
     return response;
 }
 
@@ -364,6 +366,36 @@ describe('authentication flow after password verification', () => {
             expect.stringContaining('AND salt_password_hash IS NULL'),
             expect.any(Array)
         );
+    });
+
+    test('NULL newer hash columns reject an incorrect legacy password without migration', async () => {
+        password.verifyPassword.mockResolvedValue(false);
+        const user = dualHashUser({
+            password_salt: null,
+            salt_password_hash: null,
+            pepper_password_hash: null
+        });
+
+        const response = await attemptLogin(user, { password: 'incorrect password' });
+
+        expect(password.verifyPassword).toHaveBeenCalledWith('incorrect password', 'pepper-hash');
+        expect(response.statusCode).toBe(401);
+        expect(mockPool.connect).not.toHaveBeenCalled();
+        expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    test('populated newer hash columns verify both pepper and application-salt hashes', async () => {
+        const user = dualHashUser({ password_salt: '0123456789abcdef0123456789abcdef' });
+
+        const response = await attemptLogin(user);
+
+        expect(password.verifyPepperPassword).toHaveBeenCalledWith('correct password', 'pepper-hash');
+        expect(password.verifySaltPassword).toHaveBeenCalledWith(
+            'correct password',
+            'existing-salt-hash',
+            '0123456789abcdef0123456789abcdef'
+        );
+        expect(response.statusCode).toBe(200);
     });
 
     test('legacy fallback cannot accept a partially migrated account', async () => {
