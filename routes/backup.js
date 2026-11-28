@@ -110,6 +110,38 @@ function acquireBackupOperation() {
     return true;
 }
 
+function safeBackupFailureMessage(error, operation) {
+    if (error?.code === 'EEXIST') {
+        return 'A backup with that filename already exists. Try again.';
+    }
+
+    if (error?.code === 'ENOENT') {
+        return 'A required backup tool or configured path was not found.';
+    }
+
+    if (error?.code === 'ETIMEDOUT' || error?.killed) {
+        return `${operation} timed out before it completed.`;
+    }
+
+    if (error?.message === 'Uploaded backup failed integrity verification') {
+        return 'The cloud upload completed, but integrity verification failed.';
+    }
+
+    if (error?.message === 'Connected database does not match configured database') {
+        return 'The configured database target could not be confirmed.';
+    }
+
+    if (error?.message === 'Backup archive is missing or empty') {
+        return 'PostgreSQL produced an empty or missing backup archive.';
+    }
+
+    if (error?.message && /pg_restore|restore listing|custom format/i.test(error.message)) {
+        return 'The PostgreSQL archive failed validation.';
+    }
+
+    return `Could not complete ${operation.toLowerCase()}. Check the backup configuration and server logs.`;
+}
+
 
 // ==============================
 // LOCAL DATABASE BACKUP
@@ -131,15 +163,18 @@ router.post('/local', requireRole('admin'), async (req, res) => {
 
         res.status(201).json({
             message: 'Local database backup created successfully',
-            backup: backup.metadata
+            backup: {
+                ...backup.metadata,
+                archive_validated: true
+            }
         });
 
     } catch (error) {
 
         safeLogError('LOCAL BACKUP ERROR', error);
 
-        res.status(500).json({
-            message: 'Could not create local database backup'
+        res.status(error?.code === 'EEXIST' ? 409 : 500).json({
+            message: safeBackupFailureMessage(error, 'local backup')
         });
     } finally {
         activeBackupOperation = false;
@@ -196,7 +231,9 @@ router.post('/cloud', requireRole('admin'), async (req, res) => {
         });
     } catch (error) {
         safeLogError('CLOUD BACKUP ERROR', error);
-        return res.status(500).json({ message: 'Could not upload cloud database backup' });
+        return res.status(error?.code === 'EEXIST' ? 409 : 500).json({
+            message: safeBackupFailureMessage(error, 'cloud backup')
+        });
     } finally {
         activeBackupOperation = false;
     }
@@ -204,3 +241,4 @@ router.post('/cloud', requireRole('admin'), async (req, res) => {
 
 
 module.exports = router;
+module.exports.safeBackupFailureMessage = safeBackupFailureMessage;

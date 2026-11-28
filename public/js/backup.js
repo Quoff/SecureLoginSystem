@@ -31,6 +31,12 @@ const backupTimestamp =
 const backupSha256 =
     document.getElementById('backupSha256');
 
+const backupStatus =
+    document.getElementById('backupStatus');
+
+const backupDestination =
+    document.getElementById('backupDestination');
+
 let backupOperationActive = false;
 
 function setBackupButtonsDisabled(disabled) {
@@ -47,6 +53,16 @@ function renderBackupDetails(backup) {
         : 'Unavailable';
     backupTimestamp.textContent = backup.created_at || 'Unavailable';
     backupSha256.textContent = backup.sha256 || 'Unavailable';
+    if (backupStatus) {
+        backupStatus.textContent = backup.integrity_verified
+            ? 'Validated and integrity verified'
+            : backup.archive_validated
+                ? 'Validated'
+                : 'Created';
+    }
+    if (backupDestination) {
+        backupDestination.textContent = backup.remote || 'Local application storage';
+    }
     backupDetails.hidden = false;
 }
 
@@ -87,7 +103,12 @@ async function runBackup({ button, endpoint, busyText, successText }) {
         const data = await readBackupResponse(response);
 
         renderBackupDetails(data.backup);
-        backupMessage.textContent = `${data.message}: ${data.backup.file_name}`;
+        const verification = data.backup.integrity_verified
+            ? ' Integrity verified.'
+            : data.backup.archive_validated
+                ? ' Archive validated.'
+                : '';
+        backupMessage.textContent = `${data.message}: ${data.backup.file_name}.${verification}`;
         backupMessage.style.color = '#53633d';
         backupProgressBar.max = 100;
         backupProgressBar.value = 100;
